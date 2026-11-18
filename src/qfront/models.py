@@ -13,9 +13,9 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import balanced_accuracy_score
 from sklearn.svm import SVC, LinearSVC
 
-from c1bench.encodings.states import encode
-from c1bench.kernels import quantum as qk
-from c1bench.kernels.surrogates import rbf
+from qfront.encodings.states import encode
+from qfront.kernels import quantum as qk
+from qfront.kernels.surrogates import rbf
 
 PI4 = np.pi / 4
 

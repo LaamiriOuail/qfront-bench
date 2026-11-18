@@ -4,7 +4,7 @@ import pytest
 
 qml = pytest.importorskip("pennylane")
 
-from c1bench.encodings import states as st
+from qfront.encodings import states as st
 
 rng = np.random.default_rng(1)
 

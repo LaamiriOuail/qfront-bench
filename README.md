@@ -1,4 +1,8 @@
-# c1-benchmark
+# qfront-bench
+
+**qfront** stands for *quantum front end*: the study asks which classical front end (DR method, target dimension R,
+encoding) to put in front of a quantum classifier, and whether the quantum stage adds anything once that front end is
+strong.
 
 Code for contribution **C1**: a pre-registered, variance-decomposition benchmark of the classical-to-quantum
 pipeline, crossing DR method × target dimension R × encoding × quantum kernel against tuned classical models on the
@@ -18,15 +22,15 @@ Settings that are protocol decisions rather than literature results are marked `
 | `configs/phase1.yaml` | all | factor levels, splits, seed rule, tuning spaces |
 | `configs/datasets.csv` | L0 | the 26 datasets and the selection rule's outcome for all 35 binary OpenML-CC18 tasks |
 | `configs/dr_arms.yaml`, `configs/hidden_manifold.yaml` | L2, L0 | DR and data-generator settings, each value sourced |
-| `src/c1bench/data/` | L0 | loaders (OpenML, UCI id 350, Fashion-MNIST, hidden manifold), splits, duplicate audit |
-| `src/c1bench/preprocess.py` | L1, L3 | imputation, one-hot, numeric standardisation; min-max to [−1, 1] |
-| `src/c1bench/dr/arms.py` | L2 | PCA, kernel PCA, FastICA, NCA, UMAP, autoencoder |
-| `src/c1bench/encodings/states.py` | L4 | E1, E2, E2′, E3, E5 as exact statevectors |
-| `src/c1bench/kernels/` | L5 | FQK, PQK, closed forms, RBF / degree-2 / Gaussian-twin comparators |
-| `src/c1bench/models.py` | L6 | SVM on precomputed kernels, classical comparators, matched random-search tuning |
-| `src/c1bench/metrics/` | L7 | predictive metrics; CKA, KTA, effective rank, Var_D[K], geometric difference |
-| `src/c1bench/pipeline.py` | L0–L7 | one task = one (dataset, seed, DR arm) |
-| `src/c1bench/cli.py`, `slurm/` | — | task list and the Toubkal array job |
+| `src/qfront/data/` | L0 | loaders (OpenML, UCI id 350, Fashion-MNIST, hidden manifold), splits, duplicate audit |
+| `src/qfront/preprocess.py` | L1, L3 | imputation, one-hot, numeric standardisation; min-max to [−1, 1] |
+| `src/qfront/dr/arms.py` | L2 | PCA, kernel PCA, FastICA, NCA, UMAP, autoencoder |
+| `src/qfront/encodings/states.py` | L4 | E1, E2, E2′, E3, E5 as exact statevectors |
+| `src/qfront/kernels/` | L5 | FQK, PQK, closed forms, RBF / degree-2 / Gaussian-twin comparators |
+| `src/qfront/models.py` | L6 | SVM on precomputed kernels, classical comparators, matched random-search tuning |
+| `src/qfront/metrics/` | L7 | predictive metrics; CKA, KTA, effective rank, Var_D[K], geometric difference |
+| `src/qfront/pipeline.py` | L0–L7 | one task = one (dataset, seed, DR arm) |
+| `src/qfront/cli.py`, `slurm/` | — | task list and the Toubkal array job |
 | `analysis/power_h3.py` | — | power of the H3 equivalence test |
 | `tests/` | — | identity checks, leakage and split checks, end-to-end smoke test |
 
@@ -39,13 +43,13 @@ pytest                                          # all checks must pass before an
 ```
 
 On Toubkal, load the cluster's Python module first and download the datasets once on a login node
-(`C1_DATA_HOME` sets the cache location), since compute nodes may have no internet access.
+(`QFRONT_DATA_HOME` sets the cache location), since compute nodes may have no internet access.
 
 ## Running Phase I
 
 ```bash
-c1-make-tasks --seeds 1-10 > tasks.csv          # 26 datasets × 10 seeds × 6 DR arms = 1 560 tasks
-c1-run-task tasks.csv 0 --out results           # one task locally
+qfront-make-tasks --seeds 1-10 > tasks.csv          # 26 datasets × 10 seeds × 6 DR arms = 1 560 tasks
+qfront-run-task tasks.csv 0 --out results           # one task locally
 sbatch --array=0-1559%200 slurm/phase1_array.sbatch tasks.csv
 ```
 

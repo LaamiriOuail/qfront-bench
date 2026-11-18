@@ -4,11 +4,11 @@ import pandas as pd
 import pytest
 import yaml
 
-from c1bench.data.loaders import CONFIGS
-from c1bench.data.splits import drop_duplicates, make_split
-from c1bench.dr.arms import ae_widths, make_arm
-from c1bench.metrics import kernel_diag as kd
-from c1bench.pipeline import run_task
+from qfront.data.loaders import CONFIGS
+from qfront.data.splits import drop_duplicates, make_split
+from qfront.dr.arms import ae_widths, make_arm
+from qfront.metrics import kernel_diag as kd
+from qfront.pipeline import run_task
 
 
 def test_split_sizes_disjoint_and_stratified():

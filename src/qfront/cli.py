@@ -1,7 +1,7 @@
 """Command-line entry points.
 
-c1-make-tasks --seeds 1-10 [--datasets ...] > tasks.csv     one row per (dataset, seed, DR arm): the Slurm array
-c1-run-task tasks.csv INDEX --out results/                 runs row INDEX and writes results/<dataset>__s<seed>__<dr>.parquet
+qfront-make-tasks --seeds 1-10 [--datasets ...] > tasks.csv     one row per (dataset, seed, DR arm): the Slurm array
+qfront-run-task tasks.csv INDEX --out results/                 runs row INDEX and writes results/<dataset>__s<seed>__<dr>.parquet
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from c1bench.data.loaders import CONFIGS, dataset_registry
+from qfront.data.loaders import CONFIGS, dataset_registry
 
 
 def _cfg():
@@ -38,7 +38,7 @@ def make_tasks(argv=None):
 
 
 def run_task(argv=None):
-    from c1bench.pipeline import run_task as _run
+    from qfront.pipeline import run_task as _run
 
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("tasks")

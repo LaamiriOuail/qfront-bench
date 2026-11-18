@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from c1bench.encodings.states import n_qubits
+from qfront.encodings.states import n_qubits
 
 
 # ---------- from statevectors ----------

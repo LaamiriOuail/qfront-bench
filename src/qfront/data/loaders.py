@@ -5,7 +5,7 @@ Sources (verified 2026-11-18):
     credit card         UCI id 350 "Default of Credit Card Clients": 30 000 rows, 23 features, target Y (ucimlrepo)
     Fashion-MNIST       OpenML id 40996; binary task shirt (label 6) vs dress (label 3), as in Huang et al. 2021 (LR036)
     hidden manifold     generator of Bowles et al. 2024 (LR130), settings in configs/hidden_manifold.yaml
-Downloads are cached under C1_DATA_HOME (default ./data_cache), which is git-ignored.
+Downloads are cached under QFRONT_DATA_HOME (default ./data_cache), which is git-ignored.
 """
 from __future__ import annotations
 
@@ -16,11 +16,11 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from c1bench.data import qml_benchmarks_hidden_manifold as qmlb
+from qfront.data import qml_benchmarks_hidden_manifold as qmlb
 
 ROOT = Path(__file__).resolve().parents[3]
 CONFIGS = ROOT / "configs"
-DATA_HOME = Path(os.environ.get("C1_DATA_HOME", ROOT / "data_cache"))
+DATA_HOME = Path(os.environ.get("QFRONT_DATA_HOME", ROOT / "data_cache"))
 
 
 def _binary(y) -> np.ndarray:

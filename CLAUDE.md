@@ -8,5 +8,5 @@ goes into its deviation log (§ 14).
 - Every setting in `configs/` and every module docstring names its protocol section and its library source (LRxxx),
   or is marked `decision`. Keep that convention; never add an unsourced setting silently.
 - Fit everything that learns from data on the training subsample only (`Split.train`); the test set is scored once.
-- Keep `src/c1bench/data/qml_benchmarks_hidden_manifold.py` unmodified (Apache-2.0, see NOTICE).
+- Keep `src/qfront/data/qml_benchmarks_hidden_manifold.py` unmodified (Apache-2.0, see NOTICE).
 - Production runs go on the Toubkal HPC; keep local runs to tests and small checks.

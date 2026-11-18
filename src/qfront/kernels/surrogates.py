@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from c1bench.encodings.states import encode, n_qubits
-from c1bench.kernels.quantum import sq_dists
+from qfront.encodings.states import encode, n_qubits
+from qfront.kernels.quantum import sq_dists
 
 
 def rbf(X, Y, gamma):

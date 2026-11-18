@@ -2,9 +2,9 @@
 import numpy as np
 import pytest
 
-from c1bench.encodings import states as st
-from c1bench.kernels import quantum as qk
-from c1bench.kernels import surrogates as sg
+from qfront.encodings import states as st
+from qfront.kernels import quantum as qk
+from qfront.kernels import surrogates as sg
 
 rng = np.random.default_rng(0)
 

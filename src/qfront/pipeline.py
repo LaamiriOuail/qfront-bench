@@ -12,13 +12,13 @@ import zlib
 import numpy as np
 import pandas as pd
 
-from c1bench.data.splits import drop_duplicates, make_split
-from c1bench.dr.arms import make_arm
-from c1bench.encodings.states import n_qubits
-from c1bench.metrics import kernel_diag as kd
-from c1bench.metrics.scores import predictive
-from c1bench.models import KernelCache, tune_classical, tune_quantum
-from c1bench.preprocess import RangeScaler, make_preprocessor
+from qfront.data.splits import drop_duplicates, make_split
+from qfront.dr.arms import make_arm
+from qfront.encodings.states import n_qubits
+from qfront.metrics import kernel_diag as kd
+from qfront.metrics.scores import predictive
+from qfront.models import KernelCache, tune_classical, tune_quantum
+from qfront.preprocess import RangeScaler, make_preprocessor
 
 
 def _sha(*arrays) -> str:

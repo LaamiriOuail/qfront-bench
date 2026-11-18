@@ -3,11 +3,11 @@
 # Fill in the partition and account that Toubkal allocates to the project; nothing here assumes Toubkal's hardware.
 #
 # Usage:
-#   c1-make-tasks --seeds 1-10 > tasks.csv            # 26 datasets x 10 seeds x 6 DR = 1 560 tasks (+ extra seeds)
+#   qfront-make-tasks --seeds 1-10 > tasks.csv            # 26 datasets x 10 seeds x 6 DR = 1 560 tasks (+ extra seeds)
 #   N=$(($(wc -l < tasks.csv) - 2))
 #   sbatch --array=0-$N%200 slurm/phase1_array.sbatch tasks.csv
 #
-#SBATCH --job-name=c1-phase1
+#SBATCH --job-name=qfront-phase1
 #SBATCH --partition=CHANGE_ME
 #SBATCH --account=CHANGE_ME
 #SBATCH --cpus-per-task=8
@@ -19,6 +19,6 @@
 set -euo pipefail
 TASKS=${1:?usage: sbatch ... phase1_array.sbatch tasks.csv}
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK
-export C1_DATA_HOME=${C1_DATA_HOME:-$HOME/c1_data_cache}   # pre-download datasets once on a login node
+export QFRONT_DATA_HOME=${QFRONT_DATA_HOME:-$HOME/qfront_data_cache}   # pre-download datasets once on a login node
 mkdir -p logs results
-c1-run-task "$TASKS" "$SLURM_ARRAY_TASK_ID" --out results
+qfront-run-task "$TASKS" "$SLURM_ARRAY_TASK_ID" --out results
