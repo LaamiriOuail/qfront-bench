@@ -1,4 +1,4 @@
-# Phase I (noiseless) design. Source of truth: ../research_notes/Quantum DR literature review/12_C1_protocol.md (v0.9).
+# Phase I (noiseless) design. Source of truth: docs/protocol.md (v0.9).
 # Every value names its protocol section; "decision" marks a protocol choice rather than a literature result.
 
 protocol_version: "0.9"

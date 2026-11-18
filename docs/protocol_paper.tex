@@ -1,0 +1,344 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,multirow,array}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\usepackage{caption}
+\setlist{nosep,leftmargin=*}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\dec}{\textsuperscript{\textsc{d}}}  % marks a protocol decision, not a literature result
+
+\title{Which Classical Front End for a Quantum Classifier?\\[2pt]
+\large A Pre-Registered Protocol for a Variance-Decomposition Benchmark of Dimensionality Reduction,
+Encoding and Quantum Kernels, from Noiseless to Noisy Simulation}
+\author{[Authors to be added]}
+\date{Protocol draft v0.9 \textperiodcentered{} 18 November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Classical data enter a quantum classifier through a pipeline: a dimensionality-reduction (DR) method compresses the
+features to a target dimension $R$, an encoding maps them to quantum states, and a quantum model learns from those
+states. Published studies vary one or two of these stages at a time and rarely train strong classical models on the
+same reduced features, so it is unknown which stage drives performance. This protocol specifies a benchmark that
+crosses six DR families, four target dimensions, five encodings and two quantum kernel models in a balanced
+factorial on 26 datasets, with tuned classical models and classical surrogates trained on the identical reduced
+features. Its primary analysis decomposes the variance of balanced accuracy across these factors (H1), tests whether
+the quantum stage is equivalent to or worse than a matched classical model within a margin of one point (H3), and
+tests whether the best DR family changes with $R$ (H4). Phase~I runs in exact, noiseless simulation; Phase~II
+repeats a pre-registered slice under finite shots, four noise channels and three device-calibrated noise models
+(H7). All tests, margins and thresholds are fixed before data are seen. Choices that are protocol decisions rather
+than literature results are marked\,\dec.
+\end{abstract}
+
+\section{Introduction}
+A quantum classifier on classical data rarely sees the raw features. Current devices and simulators handle tens of
+qubits at most, so pipelines first reduce the data, usually with principal component analysis (PCA), and then
+encode the reduced vector. The reduction is treated as a technical necessity rather than as a design variable.
+Yet the strongest empirical studies find that the classical stages carry most of the performance: classification
+``is mainly influenced by the classifying compression layer'' \cite{kolle2023disentangling}; data preprocessing and
+bandwidth tuning are the key factors, and ``the true quantum contribution \ldots{} remains elusive''
+\cite{schnabel2025quantum}; and the choice of compression method matters more than the raw dimensionality
+\cite{hassan2026hybrid}.
+
+No study has crossed DR method, target dimension, encoding and quantum model while training strong classical models
+on the identical reduced features. The closest works vary only the DR method at a fixed $R$
+\cite{odagiu2025learning}, vary DR and $R$ for one model on one dataset \cite{hassan2026hybrid}, or cross several
+axes on synthetic data with at most 16 features and no matched baseline \cite{shinde2025influence}
+(Table~\ref{tab:closest}). This protocol closes that gap. Its contributions are:
+\begin{enumerate}
+\item a balanced factorial design whose variance decomposition is unique, so the share of performance due to each
+pipeline stage can be estimated without selection bias;
+\item a pre-registered equivalence test of the quantum stage against tuned classical models and surrogates on the
+same features, with an attribution audit for any apparent gain;
+\item a two-phase plan, noiseless then noisy, that isolates the effect of shots, noise channels and device
+calibration on the quantum--classical gap;
+\item a reproducible dataset rule over a public benchmark suite, with every setting traced to a source.
+\end{enumerate}
+
+\section{Closest work}
+\begin{table}[h]
+\centering\small
+\caption{The closest studies and what this protocol adds.}
+\label{tab:closest}
+\begin{tabularx}{\linewidth}{@{}p{3.2cm}YY@{}}
+\toprule
+Study & What it did & What this protocol adds \\
+\midrule
+Shinde \& Nurminen \cite{shinde2025influence} & 4 DR methods $\times$ reduction level $\times$ 3 encodings
+$\times$ QNN/QSVC; synthetic data, $\le 16$ features; one split; no tuning; CNN on full features as the only
+classical model & realistic data; seeds and tuning; tuned classical models on the same reduced features; surrogates \\
+Hassan et al.\ \cite{hassan2026hybrid} & PCA ($R = 3\ldots384$), LDA/NCA ($R=5$) $\to$ 5-qubit VQC; one task; DR
+fitted on all data inflated accuracy by 4.6--7.8 points & all four axes crossed; matched classical models \\
+Odagiu et al.\ \cite{odagiu2025learning} & 11 DR arms $\to R=16 \to$ one QSVM; only $C$ tuned; no classical model
+on the reduced features & $R$, encoding and model varied; matched classical models \\
+Hashmi et al.\ \cite{hashmi2026do} & leakage-controlled QSVM vs.\ RBF-SVM (defaults); PCA-4/8; 3 seeds & its leakage
+control as the floor; tuned baselines; pre-registered test \\
+Schnabel \& Roth \cite{schnabel2025quantum} & functional-ANOVA importance of quantum-kernel hyperparameters &
+decomposition over pipeline factors including the classical DR stage \\
+Gillani et al.\ \cite{gillani2026how} & matched PCA-8 input; attribution audit; noise sweep & audit in every cell with a
+gain; DR, $R$ and encoding as factors \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Research questions and hypotheses}
+\textbf{RQ.} How much of the variance in downstream performance comes from the DR method, the target dimension $R$,
+the encoding, the quantum model and their interactions; and does the quantum stage add anything over strong
+classical models trained on the same reduced features?
+
+\begin{table}[h]
+\centering\small
+\caption{Hypotheses and decision rules, fixed before data.}
+\label{tab:hyp}
+\begin{tabularx}{\linewidth}{@{}lYY@{}}
+\toprule
+& Hypothesis & Decision rule \\
+\midrule
+H1 & The DR method explains more variance than the encoding & two-stage bootstrap 95\% CI of
+$\omega^2_{\mathrm{DR}} - \omega^2_{\mathrm{Enc}}$ lies above 0 \\
+H3 & The quantum stage adds nothing over a matched classical model & 90\% CI of the mean gap $\bar\Delta$ lies inside
+$(-\delta, \delta)$ or below $-\delta$; $\delta = 1$ point \\
+H4 & The best DR family changes with $R$ & $\omega^2_{\mathrm{DR}\times R} \ge 0.01$ and the top DR arm differs
+between two $R$ levels on $\ge 2$ datasets \\
+H7 & (Phase II) The gap does not grow with noise & slope of $\Delta_{\mathrm{sim}}$ on $\log p$ $\le 0$ per
+channel; $\Delta_{\mathrm{sim}}(m{=}100) \le \Delta_{\mathrm{sim}}(m{=}10^4)$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+H1, H3 and H4 form the Phase~I confirmatory family, Holm-adjusted at familywise $\alpha = 0.05$\dec. H7 is the only
+confirmatory test of Phase~II and is tested at $\alpha = 0.05$. H8 (readout error costs the most accuracy among
+noise channels \cite{gillani2026how}) is secondary. H3 is an equivalence test because ``adds nothing'' cannot be
+shown by a non-significant difference.
+
+\section{Pipeline layers}
+Figure~\ref{fig:pipeline} shows the eight layers every configuration passes through. Every layer that learns from
+data (L1--L3, L5, L6) is fitted on the training subsample only, and the test set is scored once.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  node distance=3mm and 4mm,
+  box/.style={draw, rounded corners=2pt, minimum height=9mm, text width=2.55cm, align=center, font=\footnotesize, fill=white},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[box] (L0) {\textbf{L0 Data}\\26 datasets, split};
+\node[box, right=of L0] (L1) {\textbf{L1 Preprocess}\\impute, one-hot, standardise};
+\node[box, right=of L1] (L2) {\textbf{L2 DR}\\6 methods $\to R$};
+\node[box, right=of L2] (L3) {\textbf{L3 Scale}\\min-max $[-1,1]$, $\times s$};
+\node[box, below=7mm of L3] (L4) {\textbf{L4 Encoding}\\E1, E2, E2$'$, E3, E5};
+\node[box, left=of L4] (L5) {\textbf{L5 Kernel}\\FQK, PQK (+ noise in Phase II)};
+\node[box, left=of L5] (L6) {\textbf{L6 Classifier}\\SVM, tuned on validation};
+\node[box, left=of L6] (L7) {\textbf{L7 Evaluation}\\metrics, tests};
+\node[box, below=7mm of L6, fill=gray!10] (C) {\textbf{Classical comparators}\\C0--C2 on the same L3 output};
+\draw[arr] (L0)--(L1); \draw[arr] (L1)--(L2); \draw[arr] (L2)--(L3); \draw[arr] (L3)--(L4);
+\draw[arr] (L4)--(L5); \draw[arr] (L5)--(L6); \draw[arr] (L6)--(L7);
+\draw[arr] (L3.east) -- ++(0.35,0) |- (C.east);
+\draw[arr] (C.west) -| (L7.south);
+\begin{scope}[on background layer]
+\node[draw=gray!60, dashed, rounded corners, fit=(L1)(L2)(L3), inner sep=2mm, label={[font=\scriptsize\itshape]above:fitted on the training subsample only}] {};
+\end{scope}
+\end{tikzpicture}
+\caption{The eight pipeline layers. The classical comparators receive the same reduced, scaled features as the
+quantum encodings.}
+\label{fig:pipeline}
+\end{figure}
+
+\begin{description}
+\item[L0 Data and splits.] For each dataset and seed: a duplicate audit \cite{hashmi2026do}; stratified
+validation and test sets, each holding 20\% of the rows up to 2\,000; a stratified training subsample of $N_{\mathrm{train}} =
+\min(1000, \text{available})$ rows shared by every model and by the DR fit\dec.
+\item[L1 Preprocessing.] Median imputation; one-hot encoding of categorical features; standardisation of numeric
+features only. Standardising sparse one-hot columns lets them dominate PCA \cite{gillani2026how}.
+\item[L2 Dimensionality reduction.] Six arms, none tuned, with no PCA pre-reduction, since UMAP is not robust to the
+number of components used first \cite{huang2022comprehensive} (Sec.~\ref{sec:variants}).
+\item[L3 Scaling.] Min-max to $[-1,1]$ fitted on the training subsample; the bandwidth $s$ rescales the input before
+the circuit \cite{florezablan2025similarity,tekeli2026zz}.
+\item[L4 Encoding and L5 kernel.] Five encodings and two kernels (Sec.~\ref{sec:enc}).
+\item[L6 Classifier.] Support vector machine with balanced class weights; $T = 20$ random-search trials per model on
+the validation split\dec; equal tuning budgets for all models \cite{bowles2024better}.
+\item[L7 Evaluation.] Test balanced accuracy and the metric families of Sec.~\ref{sec:metrics}.
+\end{description}
+
+\section{Variants}\label{sec:variants}
+\subsection{Core balanced factorial}
+\begin{table}[h]
+\centering\small
+\caption{Factors of the core design: $6 \times 4 \times 5 \times 2 = 240$ quantum cells per dataset and seed,
+plus 72 classical cells.}
+\label{tab:factors}
+\begin{tabularx}{\linewidth}{@{}lp{6.3cm}Y@{}}
+\toprule
+Factor & Levels & Sources \\
+\midrule
+DR (6) & PCA; kernel PCA (RBF); FastICA; NCA; UMAP; autoencoder & \cite{cunningham2015linear,alomari2023deqsvc,goldberger2004neighbourhood,hassan2026hybrid,mcinnes2018umap,bengio2013representation} \\
+$R$ (4) & 2, 4, 8, 16 & exact simulation limit; R = 32, 64 in a separate classical block \\
+Encoding (5) & E1 angle; E2 dense-angle; E2$'$ entangled dense-angle; E3 padded amplitude; E5 IQP/ZZ & Sec.~\ref{sec:enc} \\
+Quantum model (2) & fidelity kernel (FQK); projected kernel (PQK) & \cite{huang2021power} \\
+Classical (3) & C0 linear SVM; C1 RBF-SVM; C2 gradient-boosted trees, on the same reduced features & \cite{bowles2024better,schnabel2025quantum} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+A balanced complete factorial makes the ANOVA sums of squares orthogonal, so the variance decomposition is unique;
+selecting the best arms between stages would inflate the selected factor's share\dec.
+
+\textbf{Autoencoder.} A deterministic undercomplete autoencoder \cite{odagiu2025learning}; encoder widths halve at
+each layer until $R$ \cite{kolle2023disentangling}; mirrored decoder; ReLU hidden layers
+\cite{kolle2023disentangling,shinde2025influence}; linear latent and output layers\dec; mean squared error; Adam,
+learning rate $10^{-3}$, batch 128 \cite{odagiu2025learning}; at most 500 epochs \cite{kolle2023disentangling};
+early stopping with patience 10 \cite{odagiu2025learning} on a 10\% hold-out of the training subsample\dec.
+
+\subsection{Encodings and kernels}\label{sec:enc}
+With $x \in [-1,1]^R$ and $R_Y(\theta) = e^{-i\theta Y/2}$:
+\begin{align}
+\text{E1:}\quad & |\psi(x)\rangle = \textstyle\bigotimes_{i=1}^{R} \big(\cos(s x_i)|0\rangle + \sin(s x_i)|1\rangle\big)
+&& R \text{ qubits \cite{schuld2019quantum}}\\
+\text{E2:}\quad & |\psi_j(x)\rangle = \cos(s x_{2j})|0\rangle + e^{2 i s x_{2j+1}} \sin(s x_{2j})|1\rangle
+&& R/2 \text{ qubits \cite{larose2020robust}}\\
+\text{E2}':\quad & \text{E2 layer} \to \text{CNOT ring} \to \text{E2 layer} && R/2 \text{ qubits}\dec\\
+\text{E3:}\quad & |\psi(x)\rangle \propto (s x_1,\ldots,s x_R,\kappa,\ldots,\kappa),\ \kappa = 2^{-n}
+&& \log_2 R + 1 \text{ qubits \cite{bowles2024better}}\\
+\text{E5:}\quad & |\psi(x)\rangle = \big[D(sx)H^{\otimes n}\big]^2 |0\rangle
+&& R \text{ qubits \cite{havlicek2019supervised}}\\
+& D(y) = \exp\!\Big(-i\Big[\textstyle\sum_i y_i Z_i + \sum_{(i,j)} (\pi - y_i)(\pi - y_j) Z_i Z_j\Big]\Big) &&
+\end{align}
+E5 uses a linear-chain entanglement graph and the shifted phase convention, which alone makes its small-bandwidth
+kernel anisotropic \cite{tekeli2026zz}. The kernels are
+\begin{equation}
+k_{\mathrm{FQK}}(x,x') = |\langle\psi(x)|\psi(x')\rangle|^2, \qquad
+k_{\mathrm{PQK}}(x,x') = \exp\!\Big(-\gamma\sum_q \|\rho_q(x) - \rho_q(x')\|_F^2\Big),
+\end{equation}
+with $\rho_q$ the one-qubit reduced density matrix \cite{huang2021power}.
+
+\subsection{Classical by construction, and surrogates}
+E1 and E2 are product states, so both kernels are products of single-qubit terms costing $O(R)$
+\cite{shin2026quantum}; the E3 state is the normalised $2R$-vector itself. These kernels have closed forms polynomial
+in $R$, are verified once against simulation, and are reported as classical by construction. Only E2$'$ and E5 need
+simulation. Their comparators are a tuned RBF kernel and a degree-2 polynomial kernel \cite{florezablan2025similarity},
+and a circuit-derived Gaussian twin $k_{\mathrm{twin}} = \exp(-s^2 u^\top G u)$, $u = x - x'$, with $G$ the real
+part of the quantum geometric tensor at $x = 0$ \cite{tekeli2026zz}. Random-Fourier-feature and tensor-network
+dequantization are reserved for variational models, where their theory applies \cite{sweke2025potential,shin2024dequantizing}.
+
+\section{Datasets}
+All 22 binary tasks of the OpenML-CC18 benchmark suite (OpenML study 99) with at least 17 features, so that $R = 16$
+is a reduction, plus four primary sets: the credit-card default data used by Mancilla and P\`ere
+\cite{mancilla2022preprocessing} (replication anchor), Fashion-MNIST shirts vs.\ dresses \cite{huang2021power}, and
+two hidden-manifold sets ($m = 4$ and $m = 12$, $D = 256$, 5\,000 samples) from the model of Goldt et
+al.\ \cite{goldt2020modeling} using the generator and seed of Bowles et al.\ \cite{bowles2024better}. Bioresponse
+(1\,776 features) is the fifth primary set. The dataset count, not the seed count, determines whether H3 is
+testable: with four datasets its power is at most 0.11; with 26 it is 0.95 if the gap varies by about one point
+between datasets.
+
+\section{Evaluation metrics}\label{sec:metrics}
+\begin{table}[h]
+\centering\small
+\caption{Metric families; only test balanced accuracy decides hypotheses.}
+\label{tab:metrics}
+\begin{tabularx}{\linewidth}{@{}p{3.4cm}Y@{}}
+\toprule
+Family & Metrics \\
+\midrule
+Primary & test balanced accuracy \\
+Predictive & macro-F1, ROC-AUC, Matthews correlation \\
+Classical preservation & trustworthiness and continuity \cite{kaski2003trustworthiness}; Label-T\&C
+\cite{jeon2024classes}; neighbourhood retrieval \cite{venna2010information} \\
+Quantum preservation & centred kernel alignment \cite{kornblith2019similarity,ogunade2026matched}; kernel-target
+alignment with class-rescaled labels \cite{hubregtsen2022training}; kernel effective rank; $\mathrm{Var}_D[K]$
+\cite{thanasilp2024exponential} \\
+Mechanistic & geometric difference $g(K_C\|K_Q)$ \cite{huang2021power}; Frobenius distance and bandwidth regime
+\cite{florezablan2025similarity}; shots to resolve the kernel, $\lceil 0.25/\mathrm{Var}_D[K]\rceil$\dec \\
+Resources & qubits; logical and transpiled depth; two-qubit gates; SWAPs; classical DR time and memory, reported
+separately \\
+Stability & Kendall's $\tau$ of DR rankings across seeds \cite{huang2022comprehensive,kobak2019art} \\
+Noise (Phase II) & accuracy and gap vs.\ shots, channel strength and backend; concentration against the noise bound
+\cite{thanasilp2024exponential}; negative-eigenvalue mass of the Gram matrix \cite{wang2021towards} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+The centred kernel alignment \cite{kornblith2019similarity} is
+\begin{equation}
+\mathrm{CKA}(K,L) = \frac{\mathrm{HSIC}(K,L)}{\sqrt{\mathrm{HSIC}(K,K)\,\mathrm{HSIC}(L,L)}},\qquad
+\mathrm{HSIC}(K,L) = \frac{\mathrm{tr}(KHLH)}{(n-1)^2},
+\end{equation}
+with $H$ the centring matrix.
+
+\section{Phase I: noiseless simulation}
+Phase~I runs the full core on all 26 datasets in exact statevector simulation. E5 states are built exactly as
+diagonal phase layers between Hadamard layers, with a fast Walsh--Hadamard transform. Exact kernels hide the shot
+cost, so Phase~I is optimistic for the quantum side \cite{thanasilp2024exponential}; the shot count needed to
+resolve each kernel is reported to make that visible.
+
+\section{Phase II: noisy simulation}
+Phase~II repeats a slice: the five primary datasets, seeds 1--10, all DR arms, $R \in \{2,4,8\}$, the simulated
+encodings E2$'$ and E5, both kernels, and the classical comparators unchanged. Product-state encodings stay
+classical under local noise and are omitted. Density matrices limit noisy runs to at most 8 qubits here\dec; low-rank
+density-matrix evolution \cite{chen2021lowrank} is the route to larger circuits. With noisy states $\tilde\rho(x)$
+the kernel is $\tilde k(x,x') = \mathrm{Tr}[\tilde\rho(x)\tilde\rho(x')]$ \cite{wang2021towards}.
+
+\begin{table}[h]
+\centering\small
+\caption{Phase II noise axes, each applied alone to the noiseless baseline.}
+\label{tab:noise}
+\begin{tabularx}{\linewidth}{@{}p{2.7cm}Yp{3.4cm}@{}}
+\toprule
+Axis & Levels & Sources \\
+\midrule
+N1 Finite shots & $m \in \{10^2, 10^3, 10^4\}$; each entry sampled as a SWAP-test outcome, $\hat k = 2\hat a - 1$ &
+\cite{wang2021towards,thanasilp2024exponential} \\
+N2 Noise channels & depolarizing, amplitude damping, phase damping, readout bit-flip; $p \in \{0.001, 0.01,
+0.05\}$, layerwise, $m = 10^3$ & \cite{larose2020robust,gillani2026how,thanasilp2024exponential} \\
+N3 Device-calibrated & IBM fake backends FakeLagosV2, FakeNairobiV2, FakePerth; transpiled, SWAPs reported; $m = 10^3$ &
+\cite{cirillo2026benchmarking} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+Noise and finite shots can make the Gram matrix indefinite \cite{wang2021towards}; negative eigenvalues are clipped
+before fitting\dec, and their mass is reported.
+
+\section{Statistical analysis plan}
+\textbf{Seeds.} The pilot estimates the seed-level standard deviation of $\Delta$; the core seed count is the smallest
+of 10, 20 or 30 that gives power $\ge 0.8$ (10 if $\le 4$ points, 20 if 4--5.5, 30 above), a rule fixed now. The
+five primary datasets receive ten further seeds.
+
+\textbf{H1.} Linear model with the four factors and their interactions up to third order, dataset blocks and seeds
+nested in datasets; $\omega^2$ per term; two-stage bootstrap (datasets, then seeds), $B = 2000$; robustness on the
+logit scale, with functional ANOVA as used for quantum-kernel hyperparameters \cite{schnabel2025quantum}, and on the
+simulated encodings alone.
+
+\textbf{H3.} For each dataset, seed, DR arm and $R$, the validation-best quantum option and the validation-best
+classical model are scored on test; $\Delta = Q - C^\ast$. The primary interval is the $t$-interval over the 26
+dataset means of $\Delta$, equal in this balanced design to the intercept interval of a mixed model with random
+dataset and seed effects. A secondary gap $\Delta_{\mathrm{sim}}$ restricts $Q$ to E2$'$ and E5. Any cell with mean
+$\Delta > \delta$ enters an attribution audit: a parameter-matched classical control, the tuned RBF and polynomial
+kernels, the Gaussian twin, and a regularisation sweep \cite{gillani2026how}. Fixing the test direction in advance
+avoids choosing it after seeing the gaps \cite{hashmi2026do}.
+
+\textbf{H4} uses the $\mathrm{DR}\times R$ term of the H1 model and best-arm curves per dataset. \textbf{H7} uses a
+one-sided mixed-model contrast on the Phase~II slice.
+
+\section{Validity and reproducibility}
+Leakage is prevented by fitting L1--L3 on the training subsample only; DR fitted on all data inflated accuracy by
+4.6--7.8 points in \cite{hassan2026hybrid}. The test set is scored once. Tuning budgets are equal, with the bandwidth
+tuned on both sides \cite{florezablan2025similarity}. Every cell, including failures, is released with its
+configuration and feature hashes; deviations after the protocol is frozen are logged with their timing relative to
+any result. The replication anchor reproduces Mancilla and P\`ere's QSVC balanced accuracies of 49.93\% (PCA) and
+64.6\% (LDA), and their matched classical results, 66.25\% for naive Bayes on LDA features
+\cite{mancilla2022preprocessing}.
+
+\section{Compute and timeline}
+Phase~I runs on the Toubkal HPC as 1\,860 independent array tasks of 16\,GB; the dominant cost, 16-qubit E5 kernels,
+is estimated at about 3\,400 core-hours at ten seeds, and about 27\,000 core-hours are requested for the expected
+20-seed case. Phase~II receives a separate allocation after Phase~I. The order of work is: pilot on Toubkal; freeze
+the protocol as v1.0; Phase~I; secondary blocks; Phase~II; write-up.
+
+\bibliographystyle{unsrt}
+\bibliography{references}
+\end{document}

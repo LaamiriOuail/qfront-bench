@@ -1,40 +1,73 @@
 # qfront-bench
 
-**qfront** stands for *quantum front end*: the study asks which classical front end (DR method, target dimension R,
-encoding) to put in front of a quantum classifier, and whether the quantum stage adds anything once that front end is
-strong.
+**Which classical front end for a quantum classifier?**
+Code for a pre-registered benchmark of dimensionality reduction, target dimension, encoding and quantum kernels,
+from noiseless to noisy simulation.
 
-Code for contribution **C1**: a pre-registered, variance-decomposition benchmark of the classical-to-quantum
-pipeline, crossing DR method × target dimension R × encoding × quantum kernel against tuned classical models on the
-same reduced features. Phase I runs in exact noiseless simulation; Phase II repeats a slice on noisy simulators.
+*qfront* stands for *quantum front end*. Classical data reach a quantum classifier through a front end: a
+dimensionality-reduction (DR) method compresses the features to a target dimension R, and an encoding maps them to
+quantum states. Published studies vary one or two of these stages at a time and rarely train strong classical models
+on the same reduced features, so it is not known which stage drives performance, or whether the quantum stage adds
+anything once the front end is strong. This repository implements the benchmark that answers those questions.
 
-The protocol is the source of truth:
-- `../research_notes/Quantum DR literature review/12_C1_protocol.md` (v0.9; markdown)
-- `../papers/c1_protocol/main.tex` (paper) and `../papers/c1_protocol/visual/index.html` (overview page)
+> Status: protocol v0.9, design decisions confirmed. Phase I (noiseless) is implemented and tested; the pilot on the
+> HPC is next. No results yet.
 
-Each module's docstring names the protocol section and the library sources (LRxxx ids) it implements.
-Settings that are protocol decisions rather than literature results are marked `decision`.
+## Research questions and hypotheses
 
-## Layout
-
-| Path | Pipeline layer | Contents |
+| | Hypothesis | Decision rule, fixed before any data |
 |---|---|---|
-| `configs/phase1.yaml` | all | factor levels, splits, seed rule, tuning spaces |
-| `configs/datasets.csv` | L0 | the 26 datasets and the selection rule's outcome for all 35 binary OpenML-CC18 tasks |
-| `configs/dr_arms.yaml`, `configs/hidden_manifold.yaml` | L2, L0 | DR and data-generator settings, each value sourced |
-| `src/qfront/data/` | L0 | loaders (OpenML, UCI id 350, Fashion-MNIST, hidden manifold), splits, duplicate audit |
-| `src/qfront/preprocess.py` | L1, L3 | imputation, one-hot, numeric standardisation; min-max to [−1, 1] |
-| `src/qfront/dr/arms.py` | L2 | PCA, kernel PCA, FastICA, NCA, UMAP, autoencoder |
-| `src/qfront/encodings/states.py` | L4 | E1, E2, E2′, E3, E5 as exact statevectors |
-| `src/qfront/kernels/` | L5 | FQK, PQK, closed forms, RBF / degree-2 / Gaussian-twin comparators |
-| `src/qfront/models.py` | L6 | SVM on precomputed kernels, classical comparators, matched random-search tuning |
-| `src/qfront/metrics/` | L7 | predictive metrics; CKA, KTA, effective rank, Var_D[K], geometric difference |
-| `src/qfront/pipeline.py` | L0–L7 | one task = one (dataset, seed, DR arm) |
-| `src/qfront/cli.py`, `slurm/` | — | task list and the Toubkal array job |
-| `analysis/power_h3.py` | — | power of the H3 equivalence test |
-| `tests/` | — | identity checks, leakage and split checks, end-to-end smoke test |
+| **H1** | The DR method explains more of the variance in balanced accuracy than the encoding | two-stage bootstrap 95 % CI of ω²(DR) − ω²(Enc) lies above 0 |
+| **H3** | The quantum stage adds nothing over a tuned classical model on the same reduced features | 90 % CI of the mean gap Δ̄ = Q − C\* lies within ±1 point, or below −1 point |
+| **H4** | The best DR family changes with the target dimension R | ω²(DR × R) ≥ 0.01 and the top DR arm changes between two R levels on ≥ 2 datasets |
+| **H7** | (Phase II) The quantum–classical gap does not grow with noise or fewer shots | one-sided slope test on the noisy slice |
 
-## Setup
+H1, H3 and H4 are Holm-adjusted at α = 0.05; H7 is tested on its own. H3 is an equivalence test, because "no gain"
+cannot be shown by a non-significant difference.
+
+## Design
+
+Every configuration passes through eight layers. Layers L1–L3 learn from data and are fitted on the training
+subsample only; the test set is scored once.
+
+| Layer | What it does | Module |
+|---|---|---|
+| L0 Data | 26 datasets; duplicate audit; stratified validation and test (20 % each, at most 2 000 rows); training subsample of 1 000 rows | `qfront.data` |
+| L1 Preprocess | median imputation, one-hot encoding, standardisation of numeric features | `qfront.preprocess` |
+| L2 DR | PCA · kernel PCA · FastICA · NCA · UMAP · autoencoder, to R ∈ {2, 4, 8, 16} | `qfront.dr` |
+| L3 Scale | min-max to [−1, 1]; the bandwidth s rescales inputs inside the encoding | `qfront.preprocess` |
+| L4 Encode | E1 angle · E2 dense-angle · E2′ entangled dense-angle · E3 padded amplitude · E5 IQP/ZZ | `qfront.encodings` |
+| L5 Kernel | fidelity kernel (FQK) and projected kernel (PQK); classical comparators | `qfront.kernels` |
+| L6 Classify | SVM on precomputed kernels; linear SVM, RBF-SVM, gradient-boosted trees on the same features; equal random-search budgets | `qfront.models` |
+| L7 Evaluate | balanced accuracy (primary), F1, ROC-AUC, MCC; kernel diagnostics | `qfront.metrics` |
+
+The core is a complete, balanced factorial, so the variance decomposition is unique:
+**6 DR × 4 R × 5 encodings × 2 kernels = 240 quantum cells**, plus 72 classical cells, per dataset and seed.
+
+**Encodings.** With x ∈ [−1, 1]ᴿ and bandwidth s:
+
+| | State | Qubits | Kernel cost |
+|---|---|---:|---|
+| E1 | ⊗ᵢ (cos(s xᵢ)\|0⟩ + sin(s xᵢ)\|1⟩) [2] | R | closed form, O(R) |
+| E2 | per qubit cos(s x₂ⱼ)\|0⟩ + e^{2is x₂ⱼ₊₁} sin(s x₂ⱼ)\|1⟩ [4] | R/2 | closed form, O(R) |
+| E2′ | E2 layer → CNOT ring → E2 layer | R/2 | simulated |
+| E3 | (s x, κ, …, κ)/norm, κ = 2⁻ⁿ [11] | log₂R + 1 | closed form, O(R) |
+| E5 | [D(sx) H⊗ⁿ]², D(y) = exp(−i[Σ yᵢZᵢ + Σ (π − yᵢ)(π − yⱼ) ZᵢZⱼ]), linear chain [3] | R | simulated |
+
+E1, E2 and E3 give kernels that are classical by construction; only E2′ and E5 can carry a quantum signal. Their
+comparators include a tuned RBF kernel, a degree-2 polynomial kernel [8] and the circuit-derived Gaussian
+"twin" exp(−s² uᵀGu) of [21].
+
+**Phases.** Phase I runs the full core on 26 datasets in exact statevector simulation (≤ 16 qubits). Phase II repeats
+a slice (5 datasets, R ≤ 8, E2′ and E5) under finite shots (10²–10⁴), four noise channels (depolarizing, amplitude
+damping, phase damping, readout) at p ∈ {0.001, 0.01, 0.05} [4, 18], and three device-calibrated noise models [17].
+
+**Datasets.** All 22 binary tasks of the OpenML-CC18 suite with at least 17 features, plus the credit-card default
+data (UCI id 350) used in [5], Fashion-MNIST shirts vs dresses [9], and two hidden-manifold sets (m = 4 and 12,
+D = 256) from the model of [24] with the generator of [11]. The list and the reason for each exclusion are in
+`configs/datasets.csv`.
+
+## Installation
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
@@ -42,31 +75,92 @@ pip install -e ".[dev,checks,analysis]"        # add ",noisy" for Phase II
 pytest                                          # all checks must pass before any run
 ```
 
-On Toubkal, load the cluster's Python module first and download the datasets once on a login node
-(`QFRONT_DATA_HOME` sets the cache location), since compute nodes may have no internet access.
+Python ≥ 3.10. Datasets are downloaded on first use and cached in `QFRONT_DATA_HOME` (default `./data_cache`).
+On a cluster, download them once on a login node, since compute nodes may have no internet access.
 
 ## Running Phase I
 
 ```bash
-qfront-make-tasks --seeds 1-10 > tasks.csv          # 26 datasets × 10 seeds × 6 DR arms = 1 560 tasks
-qfront-run-task tasks.csv 0 --out results           # one task locally
-sbatch --array=0-1559%200 slurm/phase1_array.sbatch tasks.csv
+qfront-make-tasks --seeds 1-10 > tasks.csv      # 26 datasets × 10 seeds × 6 DR arms = 1 560 tasks
+qfront-run-task tasks.csv 0 --out results       # one task
+sbatch --array=0-1559%200 slurm/phase1_array.sbatch tasks.csv   # all tasks on a Slurm cluster
 ```
 
-Each task writes `results/<dataset>__s<seed>__<dr>.parquet`, one row per (R, model, encoding), with the
-validation-best settings, test metrics, kernel diagnostics, timings and the SHA-256 of the reduced features.
+Each task writes `results/<dataset>__s<seed>__<dr>.parquet`: one row per (R, model, encoding) with the
+validation-best settings, test metrics, kernel diagnostics, timings and a SHA-256 of the reduced features, which
+shows that every model in a cell saw the same input. Set the partition, account and time limit in the Slurm script
+for your cluster.
 
-## Status (2026-11-18)
+## Verification
 
-| Item | Status |
+`pytest` runs 76 checks, including:
+
+- the E2′ and E5 statevectors against an independent gate-by-gate construction and PennyLane (agreement to 1e-10);
+- the E1, E2 and E3 closed-form kernels against simulation (to 1e-8);
+- the Gaussian-twin metric against the one-layer closed form I + π²Q of [21, Prop. 1];
+- disjoint, stratified splits; identical features for every model in a cell; an end-to-end run.
+
+## Repository layout
+
+```
+configs/      phase1.yaml (factors, splits, seed rule, tuning), datasets.csv, dr_arms.yaml, hidden_manifold.yaml
+src/qfront/   data/ · preprocess.py · dr/ · encodings/ · kernels/ · models.py · metrics/ · pipeline.py · cli.py
+slurm/        array job for Phase I
+analysis/     power_h3.py (power of the H3 equivalence test)
+tests/        identity checks, split and leakage checks, end-to-end smoke test
+docs/         the study protocol and the protocol paper
+```
+
+Every setting in `configs/` and every module docstring names its source as a reference id (`LRxxx`, listed below)
+or is marked `decision` when it is a protocol choice rather than a literature result. Section numbers (§) refer to
+the protocol in `docs/`.
+
+## Roadmap
+
+- [x] Phase I core: layers L0–L7, tests
+- [ ] Pilot: replication of [5], timings, seed spread for the pre-registered seed rule
+- [ ] Extra seeds on primary datasets; learning curve; R ∈ {32, 64} block; secondary blocks
+- [ ] Attribution audit for any apparent quantum gain
+- [ ] Analysis: variance decomposition (H1), equivalence test (H3), DR × R (H4)
+- [ ] Phase II: noisy simulation (H7)
+
+## References
+
+Ids as used in the code and configs.
+
+| Id | Reference |
 |---|---|
-| L0–L7 for the core design | implemented; 76 tests pass locally |
-| E2′ and E5 statevectors | verified against a gate-by-gate build and PennyLane (to 1e-10) |
-| Closed forms for E1, E2, E3 | verified against simulation (to 1e-8) |
-| Gaussian-twin metric | verified against Tekeli's one-layer closed form I + π²Q (LR151, Prop. 1) |
-| Pilot on Toubkal (G2) | **next**: replication of LR051, timings, seed SD for the power rule |
-| Extra seeds on primary datasets; learning curve; R ∈ {32, 64} block; S1–S6 | to do |
-| Attribution audit (parameter-matched control, regularisation sweep) | to do |
-| Analysis: H1 decomposition, H3 equivalence test, H4 | to do (`analysis/`) |
-| Phase II (noisy simulation) | to do, after Phase I |
-| Lock file of software versions | to do at protocol freeze (G3) |
+| LR005 | [1] Cunningham & Ghahramani (2015). Linear dimensionality reduction: survey, insights, and generalizations. *Journal of Machine Learning Research* 16(89):2859–2900. |
+| LR033 | [2] Schuld & Killoran (2019). Quantum machine learning in feature Hilbert spaces. *Phys. Rev. Lett.* 122, 040504. [doi](https://doi.org/10.1103/PhysRevLett.122.040504) |
+| LR034 | [3] Havlíček et al. (2019). Supervised learning with quantum-enhanced feature spaces. *Nature* 567, 209–212. [doi](https://doi.org/10.1038/s41586-019-0980-2) |
+| LR049 | [4] LaRose & Coyle (2020). Robust data encodings for quantum classifiers. *Phys. Rev. A* 102, 032420. [doi](https://doi.org/10.1103/PhysRevA.102.032420) |
+| LR051 | [5] Mancilla & Père (2022). A preprocessing perspective for quantum machine learning classification advantage in finance using NISQ algorithms. *Entropy* 24, 1656. [doi](https://doi.org/10.3390/e24111656) |
+| LR009 | [6] Huang et al. (2022). Towards a comprehensive evaluation of dimension reduction methods for transcriptomic data visualization. *Commun. Biol.* 5, 719. [doi](https://doi.org/10.1038/s42003-022-03628-x) |
+| LR019 | [7] McInnes et al. (2018). UMAP: uniform manifold approximation and projection for dimension reduction. arXiv:1802.03426. [doi](https://doi.org/10.48550/arXiv.1802.03426) |
+| LR120 | [8] Flórez-Ablan et al. (2025). On the similarity of bandwidth-tuned quantum kernels and classical kernels. *Quantum Sci. Technol.* 10, 035051. [doi](https://doi.org/10.1088/2058-9565/ade7ad) |
+| LR036 | [9] Huang et al. (2021). Power of data in quantum machine learning. *Nat. Commun.* 12, 2631. [doi](https://doi.org/10.1038/s41467-021-22539-9) |
+| LR106 | [10] Hubregtsen et al. (2022). Training quantum embedding kernels on near-term quantum computers. *Phys. Rev. A* 106, 042431. [doi](https://doi.org/10.1103/PhysRevA.106.042431) |
+| LR130 | [11] Bowles, Ahmed & Schuld (2024). Better than classical? The subtle art of benchmarking quantum machine learning models. arXiv:2403.07059. [doi](https://doi.org/10.48550/arXiv.2403.07059) |
+| LR110 | [12] Wang et al. (2021). Towards understanding the power of quantum kernels in the NISQ era. *Quantum* 5, 531. [doi](https://doi.org/10.22331/q-2021-08-30-531) |
+| LR117 | [13] Thanasilp et al. (2024). Exponential concentration in quantum kernel methods. *Nat. Commun.* 15, 5200. [doi](https://doi.org/10.1038/s41467-024-49287-w) |
+| LR122 | [14] Hashmi et al. (2026). Do quantum kernels improve medical image classification? A leakage-controlled benchmark against classical RBF-SVM. *J. Imaging Inform. Med.* [doi](https://doi.org/10.1007/s10278-026-02270-x) |
+| LR140 | [15] Alomari & Kumar (2023). DEQSVC: dimensionality reduction and encoding technique for quantum support vector classifier approach to detect DDoS attacks. *IEEE Access* 11, 110570–110581. [doi](https://doi.org/10.1109/ACCESS.2023.3322723) |
+| LR141 | [16] Kölle et al. (2023). Disentangling quantum and classical contributions in hybrid quantum machine learning architectures. arXiv:2311.05559. [doi](https://doi.org/10.48550/arXiv.2311.05559) |
+| LR135 | [17] Cirillo, Esposito & Seo (2026). Benchmarking quantum machine learning methods for intrusion detection on noisy quantum computers. *Quantum Mach. Intell.* 8, 27. [doi](https://doi.org/10.1007/s42484-026-00379-4) |
+| LR148 | [18] Gillani et al. (2026). How quantum is the advantage? A fair, calibration- and noise-aware benchmark and attribution audit of quantum machine learning for network intrusion detection. arXiv:2608.18155. [doi](https://doi.org/10.48550/arXiv.2608.18155) |
+| LR146 | [19] Shinde & Nurminen (2025). Influence of data dimensionality reduction methods on the effectiveness of quantum machine learning models. *IEEE QCE 2025*, 1688–1699. [doi](https://doi.org/10.1109/qce65121.2025.00186) |
+| LR147 | [20] Hassan, Zhao & Metawei (2026). Hybrid quantum-classical NLP classification with compact semantic representations. arXiv:2609.10089. [doi](https://doi.org/10.48550/arXiv.2609.10089) |
+| LR151 | [21] Tekeli (2026). The ZZ feature map induces a signless Laplacian metric: a closed-form classical surrogate for quantum kernel regression. arXiv:2608.29422. [doi](https://doi.org/10.48550/arXiv.2608.29422) |
+| LR149 | [22] Goldberger, Hinton, Roweis & Salakhutdinov (2004). Neighbourhood components analysis. *NeurIPS* 17. [link](https://proceedings.neurips.cc/paper_files/paper/2004/hash/42fe880812925e520249e808937738d2-Abstract.html) |
+| LR150 | [23] Odagiu et al. (2025). Learning reduced representations for quantum classifiers. *Quantum Mach. Intell.* 7, 113. [doi](https://doi.org/10.1007/s42484-025-00331-y) |
+| LR153 | [24] Goldt, Mézard, Krzakala & Zdeborová (2020). Modeling the influence of data structure on learning in neural networks: the hidden manifold model. *Phys. Rev. X* 10, 041044. [doi](https://doi.org/10.1103/PhysRevX.10.041044) |
+| LR152 | [25] Kornblith, Norouzi, Lee & Hinton (2019). Similarity of neural network representations revisited. *ICML 2019*, PMLR 97:3519–3529. [link](https://proceedings.mlr.press/v97/kornblith19a.html) |
+
+## Citation
+
+If you use this code, please cite the protocol paper (citation to be added on publication).
+
+## Licence
+
+The licence for this code is to be decided before publication. `src/qfront/data/qml_benchmarks_hidden_manifold.py`
+is an unmodified copy of code from [11], under the Apache License 2.0; see `NOTICE`.

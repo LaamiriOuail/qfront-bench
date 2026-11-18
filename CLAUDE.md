@@ -1,7 +1,7 @@
 # CLAUDE.md
 
-Code for contribution C1 (see README.md). The protocol in `../research_notes/Quantum DR literature review/12_C1_protocol.md`
-is the source of truth: when code and protocol disagree, the protocol wins, and any change after the protocol freeze
+Code for the qfront study (see README.md). The protocol in `docs/protocol.md` (a copy of the study protocol kept in
+the author's research workspace) is the source of truth: when code and protocol disagree, the protocol wins, and any change after the protocol freeze
 goes into its deviation log (§ 14).
 
 - Run `PYTHONPATH=src python3 -m pytest -q` (or `pytest` after `pip install -e .`) before any change is considered done.
