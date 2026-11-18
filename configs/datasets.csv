@@ -1,0 +1,40 @@
+dataset,source,openml_data_id,n_instances,n_features,n_numeric_features,n_missing_values,role,eligible_reason
+banknote-authentication,OpenML-CC18 (study 99),1462,1372,4,4,0,excluded,binary but D = 4 < 17 (R = 16 would not reduce)
+blood-transfusion-service-center,OpenML-CC18 (study 99),1464,748,4,4,0,excluded,binary but D = 4 < 17 (R = 16 would not reduce)
+phoneme,OpenML-CC18 (study 99),1489,5404,5,5,0,excluded,binary but D = 5 < 17 (R = 16 would not reduce)
+wilt,OpenML-CC18 (study 99),40983,4839,5,5,0,excluded,binary but D = 5 < 17 (R = 16 would not reduce)
+diabetes,OpenML-CC18 (study 99),37,768,8,8,0,excluded,binary but D = 8 < 17 (R = 16 would not reduce)
+electricity,OpenML-CC18 (study 99),151,45312,8,7,0,excluded,binary but D = 8 < 17 (R = 16 would not reduce)
+breast-w,OpenML-CC18 (study 99),15,699,9,9,16,excluded,binary but D = 9 < 17 (R = 16 would not reduce)
+tic-tac-toe,OpenML-CC18 (study 99),50,958,9,0,0,excluded,binary but D = 9 < 17 (R = 16 would not reduce)
+ilpd,OpenML-CC18 (study 99),1480,583,10,9,0,excluded,binary but D = 10 < 17 (R = 16 would not reduce)
+dresses-sales,OpenML-CC18 (study 99),23381,500,12,1,835,excluded,binary but D = 12 < 17 (R = 16 would not reduce)
+adult,OpenML-CC18 (study 99),1590,48842,14,6,6465,excluded,binary but D = 14 < 17 (R = 16 would not reduce)
+credit-approval,OpenML-CC18 (study 99),29,690,15,6,67,excluded,binary but D = 15 < 17 (R = 16 would not reduce)
+bank-marketing,OpenML-CC18 (study 99),1461,45211,16,7,0,excluded,binary but D = 16 < 17 (R = 16 would not reduce)
+credit-g,OpenML-CC18 (study 99),31,1000,20,7,0,core suite,"binary, D >= 17"
+churn,OpenML-CC18 (study 99),40701,5000,20,16,0,core suite,"binary, D >= 17"
+climate-model-simulation-crashes,OpenML-CC18 (study 99),40994,540,20,20,0,core suite,"binary, D >= 17"
+jm1,OpenML-CC18 (study 99),1053,10885,21,21,25,core suite,"binary, D >= 17"
+kc2,OpenML-CC18 (study 99),1063,522,21,21,0,core suite,"binary, D >= 17"
+kc1,OpenML-CC18 (study 99),1067,2109,21,21,0,core suite,"binary, D >= 17"
+pc1,OpenML-CC18 (study 99),1068,1109,21,21,0,core suite,"binary, D >= 17"
+numerai28.6,OpenML-CC18 (study 99),23517,96320,21,21,0,core suite,"binary, D >= 17"
+sick,OpenML-CC18 (study 99),38,3772,29,7,6064,core suite,"binary, D >= 17"
+wdbc,OpenML-CC18 (study 99),1510,569,30,30,0,core suite,"binary, D >= 17"
+PhishingWebsites,OpenML-CC18 (study 99),4534,11055,30,0,0,core suite,"binary, D >= 17"
+kr-vs-kp,OpenML-CC18 (study 99),3,3196,36,0,0,core suite,"binary, D >= 17"
+pc4,OpenML-CC18 (study 99),1049,1458,37,37,0,core suite,"binary, D >= 17"
+pc3,OpenML-CC18 (study 99),1050,1563,37,37,0,core suite,"binary, D >= 17"
+cylinder-bands,OpenML-CC18 (study 99),6332,540,39,18,999,core suite,"binary, D >= 17"
+qsar-biodeg,OpenML-CC18 (study 99),1494,1055,41,41,0,core suite,"binary, D >= 17"
+spambase,OpenML-CC18 (study 99),44,4601,57,57,0,core suite,"binary, D >= 17"
+ozone-level-8hr,OpenML-CC18 (study 99),1487,2534,72,72,0,core suite,"binary, D >= 17"
+nomao,OpenML-CC18 (study 99),1486,34465,118,89,0,core suite,"binary, D >= 17"
+madelon,OpenML-CC18 (study 99),1485,2600,500,500,0,core suite,"binary, D >= 17"
+Internet-Advertisements,OpenML-CC18 (study 99),40978,3279,1558,3,0,core suite,"binary, D >= 17"
+Bioresponse,OpenML-CC18 (study 99),4134,3751,1776,1776,0,core suite + primary (high-dimensional),"binary, D >= 17"
+default-of-credit-card-clients,"UCI (as used by Mancilla & Pere 2022, LR051)",,,,,,primary (replication anchor),fixed by the protocol
+fashion-mnist shirts-vs-dresses,"Fashion-MNIST, binary task of Huang et al. 2021 (LR036)",,,,,,primary (image),fixed by the protocol
+"hidden-manifold m=4, D=256","hidden manifold model of Goldt et al. 2020 (LR153); generator code of Bowles et al. 2024 (LR130), see hidden_manifold.yaml",,,,,,primary (known manifold),fixed by the protocol
+"hidden-manifold m=12, D=256","hidden manifold model of Goldt et al. 2020 (LR153); generator code of Bowles et al. 2024 (LR130), see hidden_manifold.yaml",,,,,,primary (known manifold),fixed by the protocol

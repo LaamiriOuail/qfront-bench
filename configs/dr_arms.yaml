@@ -1,0 +1,50 @@
+# DR arms of the C1 core (12_C1_protocol.md, sections 4.1 and 4.4). DR arms are NOT tuned.
+# Every value names its source: a library id (LRxxx) or "decision" (a protocol choice, with the reason).
+
+common:
+  fit_on: training subsample only (N_train rows)          # protocol section 3, rule 1 (LR122, LR147)
+  input: numeric standardised, one-hot left as 0/1        # protocol section 3, rule 3 (LR120, LR122, LR148 section 4.2)
+  pca_pre_reduction: none                                  # LR009: UMAP not robust to the number of PCs used first
+  output: min-max to [-1, 1], fitted on the training subsample
+
+pca:
+  implementation: sklearn.decomposition.PCA (full SVD)     # LR005
+kernel_pca:
+  kernel: rbf
+  gamma: 1 / median(squared pairwise distance) on the training subsample   # decision: median heuristic, as for RBF CKA in LR152
+fastica:
+  implementation: sklearn.decomposition.FastICA, whiten = unit-variance    # LR140 uses FastICA
+nca:
+  implementation: sklearn.neighbors.NeighborhoodComponentsAnalysis, n_components = R   # LR149: non-square d x D projection
+umap:
+  implementation: umap-learn, transform() for validation and test          # LR019 lists out-of-sample use only as future work
+  n_neighbors: 15            # decision: umap-learn default
+  min_dist: 0.1              # decision: umap-learn default
+
+autoencoder:
+  type: deterministic ("vanilla") undercomplete autoencoder, reconstruction loss only
+        # LR150 App. B1 (vanilla AE before a QSVM), LR141, LR146. Not variational or classifier-augmented:
+        # NCA is already the supervised arm, and LR150's Sinkclass AE adds a supervised loss.
+  encoder_widths: halving rule, D -> floor(D/2) -> floor(D/4) -> ... until the next width would be <= R; last layer = R
+        # LR141 section 4.1.1: "each layer halves the dimension of the preceding layer"; LR141 stops at the number of
+        # classes, C1 stops at R (decision). Examples: D=784, R=2: 784-392-196-98-49-24-12-6-3-2;
+        # D=256, R=16: 256-128-64-32-16; D=20, R=16: 20-16.
+  decoder_widths: mirror of the encoder                    # LR141 section 4.1.2; LR150 App. B1
+  hidden_activation: ReLU                                  # LR141 section 4.1.1; LR146 (linear activations reduce an AE to PCA)
+  latent_activation: none (linear)                         # decision: the min-max step follows; LR141's sigmoid assumed [0, 1] inputs
+  output_activation: none (linear)                         # decision: inputs are standardised, not in [0, 1] as in LR141
+  loss: mean squared reconstruction error                  # LR150 eq. B1; LR141; LR146
+  optimiser: Adam                                          # LR141 section 5.3.1
+  learning_rate: 1.0e-3                                    # LR150 (Sinkclass 0.001, vanilla 0.0012); inside LR141's grid {0.1 ... 0.0001}
+  batch_size: 128                                          # LR150 (vanilla and Sinkclass); inside LR141's grid {32, 64, 128, 256}
+  max_epochs: 500                                          # LR141 section 5.3.1
+  early_stopping:
+    patience_epochs: 10                                    # LR150 App. B3
+    monitor: reconstruction loss on an internal 10 % hold-out of the training subsample
+             # decision: the C1 validation partition is reserved for model tuning and must not enter the DR fit
+  initialisation: framework default, seeded by the experiment seed
+  known_limitation: LR150 section 3 notes AEs "require a large amount of data for training"; at N_train = 1 000 the AE is data-poor.
+                    Block S1 (DR fitted on the full training partition) measures how much this matters.
+  sensitivity_block_S2:
+    - LR150-style taper instead of halving (for D = 67, R = 16: 64-52-44-32-24-16)
+    - learning_rate in {1.0e-2, 1.0e-4}

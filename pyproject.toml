@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "c1bench"
+version = "0.1.0"
+description = "C1: variance-decomposition benchmark of DR x target dimension x encoding x quantum kernel (Phase I noiseless, Phase II noisy)"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "scikit-learn>=1.4",
+  "pandas>=2.0",
+  "pyarrow>=14",
+  "pyyaml>=6.0",
+  "umap-learn>=0.5.5",
+  "torch>=2.1",
+  "ucimlrepo>=0.0.7",
+]
+
+[project.optional-dependencies]
+analysis = ["statsmodels>=0.14"]
+checks = ["pennylane>=0.35"]          # independent simulator for the identity checks
+noisy = ["qiskit>=1.0", "qiskit-aer>=0.14", "qiskit-ibm-runtime>=0.20"]   # Phase II only
+dev = ["pytest>=7"]
+
+[project.scripts]
+c1-make-tasks = "c1bench.cli:make_tasks"
+c1-run-task = "c1bench.cli:run_task"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

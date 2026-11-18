@@ -1,0 +1,40 @@
+# Phase I (noiseless) design. Source of truth: ../research_notes/Quantum DR literature review/12_C1_protocol.md (v0.9).
+# Every value names its protocol section; "decision" marks a protocol choice rather than a literature result.
+
+protocol_version: "0.9"
+
+factors:                                   # section 4.1: complete, balanced factorial
+  dr: [pca, kernel_pca, fastica, nca, umap, autoencoder]
+  R: [2, 4, 8, 16]
+  encoding: [E1, E2, E2p, E3, E5]           # E2p = E2' (entangled dense-angle)
+  quantum_model: [fqk, pqk]
+  classical_model: [linear_svm, rbf_svm, gbt]
+
+splits:                                    # section 3
+  val_frac: 0.20
+  test_frac: 0.20
+  val_test_cap: 2000                       # each of validation and test = min(20 %, 2000) rows
+  n_train: 1000                            # decision 26: min(1000, available)
+  learning_curve_n_train: [250, 500]       # primary datasets only
+
+seeds:                                     # section 7.1: adaptive rule, fixed before the pilot
+  rule: "smallest n_core in {10, 20, 30} with power >= 0.8; pilot seed SD of Delta <= 4 pt -> 10, 4-5.5 -> 20, > 5.5 -> 30"
+  n_core: null                             # set after the pilot (G2); until then runs use explicit seed lists
+  primary_extra: 10
+  primary_datasets: [default-of-credit-card-clients, fashion-mnist-shirt-vs-dress, Bioresponse,
+                     hidden-manifold-m4-D256, hidden-manifold-m12-D256]
+
+tuning:                                    # section 3 rule 6 and section 4.4
+  trials: 20                               # T, random search, scored on the validation split [pilot may revise]
+  bandwidth_s: {log10_low: -2.0, log10_high: 1.0, include: [0.7853981634]}   # pi/4 = LR130's angle range; range set by the pilot
+  svm_C: {log10_low: -2.0, log10_high: 3.0}
+  pqk_gamma: {log10_low: -3.0, log10_high: 1.0}
+  rbf_gamma: {log10_low: -3.0, log10_high: 2.0}
+  class_weight: balanced                   # section 3 rule 8
+
+encodings:                                 # section 4.2
+  E5: {layers: 2, graph: linear, phase_convention: shifted}   # Havlicek et al. (LR034); Tekeli (LR151)
+  E3: {pad_constant: "1/2**n"}                                 # Bowles et al. (LR130)
+
+primary_metric: balanced_accuracy          # section 6
+gbt_implementation: sklearn.ensemble.HistGradientBoostingClassifier   # decision: no extra dependency; early stopping on an internal 10 % of the training subsample, so the C1 validation split is used only for model selection
