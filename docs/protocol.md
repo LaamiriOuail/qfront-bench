@@ -107,6 +107,12 @@ Also confirmed in this pass: NCA learns a non-square d × D projection, so it gi
 * Sources: LR049 (channel definitions), LR110 (noisy-kernel and shot model; indefinite kernels), LR117 (noise-induced concentration, Thm. 3), LR135 (fake backends), LR148 (channels, p levels, density-matrix limit), LR065 (low-rank extension).
 * New hypotheses: H7 (confirmatory, its own family at α = 0.05) and H8 (secondary).
 
+### 0.10 Pilot tooling (2026-11-19, before any pilot result)
+
+* **Replication of LR051 as a pre-registered grid.** LR051 does not state its normalisation, whether the ID column was dropped, or how LDA's "split dataset" was formed, and offers its notebooks only on request (Data Availability statement). The replication therefore follows every stated setting (1 000-row subsample, 10-fold CV, PCA to 2 components, one LDA component per half of the columns, ZZFeatureMap with 2 repetitions untuned, scikit-learn defaults without class weights) and runs the three unstated ones as 8 variants: standard or min-max normalisation; ID column dropped or kept; reduction fitted inside each training fold or on the whole subsample. **Pass rule:** a variant reproduces LR051 if all six targets (QSVC-PCA 49.93 %, QSVC-LDA 64.6 %, naive Bayes-LDA 66.25 %, KNN-LDA 62.99 %, CART-PCA 54.87 %, KNN-PCA 54.49 %) lie within 2 of LR051's reported SDs of the variant's mean over 5 subsamples; the replication passes if at least one variant does; every variant is reported. If the authors provide their notebooks, the replication switches to their exact settings and this is logged.
+* **Pilot report** (`qfront-pilot-report`): computes the seed SD of Δ and applies the § 7.1 rule; flags tuned s, C or γ within 5 % (log scale) of a range edge in more than 10 % of cells **[decision]**, in which case the range is widened before v1.0; recommends the Slurm time (1.5 × the longest task, capped at 23:50) and memory (1.25 × the largest peak, at least 16 GB).
+* **Lock file:** `requirements-lock.txt` written in the production environment at G3; each campaign also records `pip freeze`.
+
 ### 0.9 v0.9, code review amendments (2026-11-19, before any data)
 
 * **Duplicates:** group-aware split instead of deletion (§ 3, rule 2), confirmed by the supervisor.

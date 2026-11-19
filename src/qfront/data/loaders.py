@@ -50,21 +50,31 @@ def load_openml(data_id: int):
     return b.data, _binary(b.target)
 
 
-def load_credit_card():
-    """Fetched once from UCI and cached as parquet in DATA_HOME, so compute nodes need no internet access."""
-    path = DATA_HOME / "uci" / "uci_350_default_of_credit_card_clients.parquet"
+def _credit_card_table() -> pd.DataFrame:
+    """UCI id 350, fetched once and cached as parquet in DATA_HOME (compute nodes need no internet access).
+    Columns: the 23 features, __id__ (the UCI row ID) and __target__."""
+    path = DATA_HOME / "uci" / "uci_350_default_of_credit_card_clients_v2.parquet"
     if not path.exists():
         from ucimlrepo import fetch_ucirepo
 
         ds = fetch_ucirepo(id=350)
         df = ds.data.features.copy()
+        df["__id__"] = ds.data.ids.iloc[:, 0].to_numpy()
         df["__target__"] = ds.data.targets.iloc[:, 0].to_numpy()
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
         df.to_parquet(tmp)
         os.replace(tmp, path)
-    df = pd.read_parquet(path)
-    return df.drop(columns="__target__"), _binary(df["__target__"])
+    return pd.read_parquet(path)
+
+
+def load_credit_card(keep_id: bool = False):
+    """The 23 features (plus the ID column if keep_id, for the LR051 replication variants) and the binary target."""
+    df = _credit_card_table()
+    X = df.drop(columns=["__target__"] + ([] if keep_id else ["__id__"]))
+    if keep_id:
+        X = X.rename(columns={"__id__": "ID"})[["ID"] + [c for c in X.columns if c != "__id__"]]
+    return X, _binary(df["__target__"])
 
 
 def load_fashion_mnist_shirt_dress():

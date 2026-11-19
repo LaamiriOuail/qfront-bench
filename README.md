@@ -78,6 +78,26 @@ pytest                                          # all checks must pass before an
 Python ≥ 3.10. Datasets are downloaded on first use and cached in `QFRONT_DATA_HOME` (default `./data_cache`).
 On a cluster, download them once on a login node, since compute nodes may have no internet access.
 
+## Pilot (before freezing the protocol)
+
+```bash
+qfront-replicate --out results/replication_lr051      # Mancilla & Pere 2022 replication grid (minutes, 1 CPU)
+qfront-campaign init pilot --seeds 1-3 --datasets default-of-credit-card-clients Bioresponse
+qfront-campaign prefetch pilot && qfront-campaign submit pilot
+qfront-pilot-report pilot                             # after the pilot: seed count, grid edges, time and memory
+scripts/make_lock.sh                                  # in the production environment: write requirements-lock.txt
+```
+
+- `qfront-replicate` follows every setting the paper states and runs the three it leaves open (normalisation, ID
+  column, where the reduction is fitted) as a pre-registered grid of 8 variants over 5 subsamples. It passes if at
+  least one variant lands within 2 SD of all six reported targets (QSVC 49.93 % with PCA and 64.6 % with LDA, plus four
+  classical models on the same features). All variants are reported.
+- `qfront-pilot-report` measures the seed-to-seed spread of the quantum-classical gap and applies the pre-registered
+  rule (10, 20 or 30 seeds), flags tuned values at the edge of their range, and recommends the Slurm time and memory
+  from the measured tasks, with the Phase I core-hours. It writes `campaigns/pilot/pilot_report.md`.
+- `scripts/make_lock.sh` writes the exact package versions to `requirements-lock.txt`; commit it at the freeze.
+  Every campaign also records `pip freeze` in `config_snapshot/environment.txt`.
+
 ## Running Phase I on a Slurm cluster
 
 The campaign tool handles job creation, progress tracking and continuation across wall-time limits (built for the
@@ -118,7 +138,7 @@ For a single task outside Slurm: `qfront-make-tasks --seeds 1 > tasks.csv && qfr
 
 ## Verification
 
-`pytest` runs 89 checks, including:
+`pytest` runs 95 checks, including:
 
 - the E2′ and E5 statevectors against an independent gate-by-gate construction and PennyLane (agreement to 1e-10);
 - the E1, E2 and E3 closed-form kernels against simulation (to 1e-8);

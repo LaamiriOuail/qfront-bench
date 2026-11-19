@@ -112,6 +112,10 @@ def cmd_init(a):
     (r / "config_snapshot" / "provenance.json").write_text(json.dumps(
         {"git_commit": commit, "git_dirty": dirty, "created": time.strftime("%Y-%m-%d %H:%M:%S"),
          "host": socket.gethostname(), "n_tasks": len(rows)}, indent=2))
+    freeze = subprocess.run([sys.executable, "-m", "pip", "freeze", "--exclude-editable"],
+                            capture_output=True, text=True).stdout
+    (r / "config_snapshot" / "environment.txt").write_text(
+        f"# python {sys.version.split()[0]} on {socket.gethostname()}, {time.strftime('%Y-%m-%d %H:%M')}\n" + freeze)
     (r / "campaign.yaml").write_text(yaml.safe_dump(CAMPAIGN_DEFAULTS, sort_keys=False))
     print(f"created {r} with {len(rows)} tasks")
     print(f"next: edit {r/'campaign.yaml'} (partition, account, setup lines), then "

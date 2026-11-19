@@ -18,18 +18,9 @@ Usage: python power_h3.py [--sigma-seed 3] [--sigma-cell 3]
 import argparse
 
 import numpy as np
-from scipy import stats
 
 
-def power(k, n, delta, s_dataset, s_seed, s_cell, cells=24, reps=4000, rng=None):
-    rng = rng or np.random.default_rng(1)
-    a = rng.normal(0, s_dataset, (reps, k, 1))
-    b = rng.normal(0, s_seed, (reps, k, n))
-    e = rng.normal(0, s_cell / np.sqrt(cells), (reps, k, n))  # mean over cells
-    per_dataset = (a + b + e).mean(axis=2)
-    mean = per_dataset.mean(axis=1)
-    half = stats.t.ppf(0.95, k - 1) * per_dataset.std(axis=1, ddof=1) / np.sqrt(k)
-    return float(np.mean((mean - half > -delta) & (mean + half < delta)))
+from qfront.power import power  # noqa: E402  (one implementation, shared with the pilot report)
 
 
 def main():
