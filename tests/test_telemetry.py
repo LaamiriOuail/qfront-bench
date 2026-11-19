@@ -26,6 +26,9 @@ def test_step_peak_is_per_step(tmp_path):
     assert big["step_peak_rss_gb"] - big["rss_start_gb"] > 0.3
     assert small["step_peak_rss_gb"] < big["step_peak_rss_gb"] - 0.3     # not the running process maximum
     assert big["wall_s"] > 1.0 and 0 <= small["cpu_efficiency"] < 1
+    with tel.step("tiny"):
+        pass
+    assert tel.steps[-1]["cpu_efficiency"] is None
     for f in ("hardware_1.json", "steps_1.parquet", "timeline_1.parquet"):
         assert (tmp_path / "telemetry" / f).exists()
 

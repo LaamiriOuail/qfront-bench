@@ -96,6 +96,46 @@ def timing(name) -> dict:
             "median_gb": float(np.nanmedian(mem)), "max_gb": float(np.nanmax(mem))}
 
 
+# [decision] proxies for the conservative extrapolation of a pilot-slice task to a full task (section 11)
+CLOSED_PROXY, SIMULATED_PROXY = "E1", "E5"          # E2, E3 cost like E1 (closed forms); E2p like E5 (simulated,
+PER_ENC_STEPS = {"quantum_tune", "identity_check", "kernel_diagnostics"}  # fewer qubits, so E5 is an upper bound)
+
+
+def full_task_estimate(r, cfg) -> pd.DataFrame:
+    """Per pilot task: measured wall seconds and the estimated seconds of the same task over the full factors.
+
+    For each full R, the R-level steps (DR, preservation, classical and surrogate tuning, writes) are taken from the
+    smallest measured R >= R (the largest if none), and each full encoding costs its proxy's measured per-encoding
+    steps at that R (closed forms -> E1, simulated -> E5, including the Gaussian twin). Steps without R (load, split,
+    preprocess) are counted once. Upper bound by construction for R and E2p; DR arms outside the slice are not covered.
+    """
+    from qfront.kernels import quantum as qk
+
+    full = cfg.get("slice", {}).get("full_factors", cfg["factors"])
+    rows = []
+    for d in sorted((r / "results").glob("*/telemetry")):
+        st = pd.concat([pd.read_parquet(p) for p in d.glob("steps_*.parquet")], ignore_index=True)
+        st = st[st.step != "task"]
+        if "R" not in st:
+            continue
+        once = st[st.R.isna()].wall_s.sum()
+        per_r = st[st.R.notna()].copy()
+        enc = per_r.get("encoding")
+        per_r["is_enc"] = per_r.step.isin(PER_ENC_STEPS) | ((per_r.step == "surrogate_tune") & enc.notna()
+                                                           if enc is not None else False)
+        measured_R = sorted(int(x) for x in per_r.R.unique())
+        est = once
+        for R in full["R"]:
+            Rm = next((m for m in measured_R if m >= R), measured_R[-1])
+            g = per_r[per_r.R == Rm]
+            est += g[~g.is_enc].wall_s.sum()
+            for e in full["encoding"]:
+                proxy = e if e in set(g.encoding.dropna()) else (CLOSED_PROXY if e in qk.CLOSED_FORM else SIMULATED_PROXY)
+                est += g[g.is_enc & (g.encoding == proxy)].wall_s.sum()
+        rows.append({"task": d.parent.name, "measured_s": float(st.wall_s.sum()), "full_task_estimate_s": float(est)})
+    return pd.DataFrame(rows)
+
+
 def _hms(seconds):
     seconds = int(seconds)
     return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:00"
@@ -143,6 +183,19 @@ def report(name, cpus=8, k_core=26, n_primary=5, n_dr=6, extra=10) -> str:
 
     t = timing(name)
     out += ["## 3. Time and memory per task", ""]
+    est = full_task_estimate(r, cfg) if t else pd.DataFrame()
+    sliced = bool(cfg.get("slice"))
+    if t and sliced and not est.empty:
+        # the pilot ran a slice: size the Slurm limits and compute from the full-task estimate
+        full_dr = cfg["slice"]["full_factors"]["dr"]
+        missing = [x for x in full_dr if x not in cfg["factors"]["dr"]]
+        out += [f"- the pilot ran a slice ({cfg['slice']['restricted']}); full-task times below are the conservative "
+                f"extrapolation of `full_task_estimate` (median {est.full_task_estimate_s.median()/60:.1f} min, longest "
+                f"{est.full_task_estimate_s.max()/3600:.2f} h, against {est.measured_s.median()/60:.1f} min measured)"]
+        if missing:
+            out.append(f"- **not covered:** the DR arms {missing} were not in the slice; their fit time (the "
+                       f"autoencoder's 500 epochs in particular) must be checked before the time limit is fixed")
+        t = {**t, "median_s": float(est.full_task_estimate_s.median()), "max_s": float(est.full_task_estimate_s.max())}
     if t:
         tasks = lambda n: k_core * n * n_dr + n_primary * extra * n_dr
         rec_time = min(1.5 * t["max_s"], 23 * 3600 + 50 * 60)

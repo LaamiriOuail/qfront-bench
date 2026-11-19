@@ -89,3 +89,41 @@ def test_init_records_environment(tmp_path, monkeypatch):
     cp.main(["init", "e1", "--seeds", "1", "--datasets", "kc2", "--dr", "pca"])
     env = (tmp_path / "c" / "e1" / "config_snapshot" / "environment.txt").read_text()
     assert env.startswith("# python ") and "numpy==" in env
+
+
+# ---------- pilot slice (section 11) ----------
+def test_init_pilot_slice(tmp_path, monkeypatch):
+    monkeypatch.setenv("QFRONT_CAMPAIGNS", str(tmp_path / "c"))
+    cp.main(["init", "p", "--pilot"])
+    r = tmp_path / "c" / "p"
+    tasks = pd.read_csv(r / "tasks.csv")
+    assert len(tasks) == 2 * 3 * 3                                  # 2 datasets x 3 seeds x 3 DR arms
+    assert set(tasks.dr) == {"pca", "nca", "umap"}
+    snap = yaml.safe_load(open(r / "config_snapshot" / "phase1.yaml"))
+    assert snap["factors"]["R"] == [2, 8, 16] and snap["factors"]["encoding"] == ["E1", "E5"]
+    assert snap["factors"]["quantum_model"] == ["fqk", "pqk"] and len(snap["factors"]["classical_model"]) == 3
+    assert snap["slice"]["full_factors"]["R"] == [2, 4, 8, 16]
+
+
+def test_init_rejects_values_outside_protocol(tmp_path, monkeypatch):
+    import pytest
+    monkeypatch.setenv("QFRONT_CAMPAIGNS", str(tmp_path / "c"))
+    with pytest.raises(SystemExit):
+        cp.main(["init", "x", "--seeds", "1", "--R", "3"])
+
+
+def test_full_task_estimate_scales_slice(tmp_path):
+    cfg = {"factors": {"R": [2, 8], "encoding": ["E1", "E5"], "dr": ["pca"]},
+           "slice": {"full_factors": {"R": [2, 4, 8, 16], "encoding": ["E1", "E2", "E2p", "E3", "E5"],
+                                      "dr": ["pca"]}, "restricted": {}}}
+    d = tmp_path / "results" / "a__s1__pca" / "telemetry"
+    d.mkdir(parents=True)
+    st = [{"step": "split", "R": None, "encoding": None, "wall_s": 1.0}]
+    for R, c in ((2, 1.0), (8, 4.0)):
+        st += [{"step": "classical_tune", "R": R, "encoding": None, "wall_s": c},
+               {"step": "quantum_tune", "R": R, "encoding": "E1", "wall_s": c},
+               {"step": "quantum_tune", "R": R, "encoding": "E5", "wall_s": 10 * c}]
+    pd.DataFrame(st).to_parquet(d / "steps_1.parquet")
+    e = pilot.full_task_estimate(tmp_path, cfg).iloc[0]
+    # once 1; R=2: 1 + E1,E2,E3 at 1 + E2p,E5 at 10 = 24; R=4 and 8 use R=8: 2 x (4 + 3x4 + 2x40) = 192; R=16 -> 96
+    assert e.measured_s == 1 + 12 + 48 and e.full_task_estimate_s == 1 + 24 + 192 + 96

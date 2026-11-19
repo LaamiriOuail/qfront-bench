@@ -90,6 +90,11 @@ def _seeds(spec):
 
 
 # ---------- init ----------
+# Protocol section 11: the pilot slice, run on credit card + Bioresponse with 3 seeds
+PILOT_SLICE = {"datasets": ["default-of-credit-card-clients", "Bioresponse"], "seeds": "1-3",
+               "dr": ["pca", "nca", "umap"], "R": [2, 8, 16], "encoding": ["E1", "E5"]}
+
+
 def cmd_init(a):
     from qfront.data.loaders import CONFIGS, dataset_registry
 
@@ -97,8 +102,27 @@ def cmd_init(a):
     if r.exists():
         sys.exit(f"{r} already exists")
     cfg = yaml.safe_load(open(CONFIGS / "phase1.yaml"))
+    if a.pilot:                                 # explicit options still override single parts of the slice
+        a.datasets = a.datasets or PILOT_SLICE["datasets"]
+        a.seeds = a.seeds or PILOT_SLICE["seeds"]
+        a.dr = a.dr or PILOT_SLICE["dr"]
+        a.R = a.R or PILOT_SLICE["R"]
+        a.encodings = a.encodings or PILOT_SLICE["encoding"]
+    if not a.seeds:
+        sys.exit("--seeds is required (or use --pilot)")
+    f = cfg["factors"]
+    restricted = {}
+    for key, val in (("dr", a.dr), ("R", a.R), ("encoding", a.encodings), ("quantum_model", a.quantum_models)):
+        if val:
+            bad = [v for v in val if v not in f[key]]
+            if bad:
+                sys.exit(f"{key} {bad} not in the protocol factors {f[key]}")
+            restricted[key] = [v for v in f[key] if v in val]      # keep the protocol's order
     names = a.datasets or list(dataset_registry())
-    drs = a.dr or cfg["factors"]["dr"]
+    unknown = [d for d in names if d not in dataset_registry()]
+    if unknown:
+        sys.exit(f"unknown datasets: {unknown}")
+    drs = restricted.get("dr", f["dr"])
     rows = [(d, s, x) for d in names for s in _seeds(a.seeds) for x in drs]
     if a.primary_extra_seeds:
         prim = [d for d in cfg["seeds"]["primary_datasets"] if d in names]
@@ -106,13 +130,21 @@ def cmd_init(a):
     for sub in ("results", "rounds", "logs", "state", "config_snapshot", "slurm"):
         (r / sub).mkdir(parents=True, exist_ok=True)
     pd.DataFrame(rows, columns=["dataset", "seed", "dr"]).to_csv(r / "tasks.csv", index_label="task")
-    for f in CONFIGS.glob("*"):
-        shutil.copy(f, r / "config_snapshot" / f.name)
+    for cf in CONFIGS.glob("*"):
+        shutil.copy(cf, r / "config_snapshot" / cf.name)
+    if restricted:                              # the snapshot is what the tasks run: write the slice into it
+        snap = yaml.safe_load(open(r / "config_snapshot" / "phase1.yaml"))
+        snap["factors"].update(restricted)
+        snap["slice"] = {"restricted": restricted, "full_factors": f, "pilot": bool(a.pilot)}
+        (r / "config_snapshot" / "phase1.yaml").write_text(
+            "# campaign slice of configs/phase1.yaml (factors restricted at init; see `slice`)\n"
+            + yaml.safe_dump(snap, sort_keys=False))
     commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip() or None
     dirty = bool(subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True).stdout.strip())
     (r / "config_snapshot" / "provenance.json").write_text(json.dumps(
         {"git_commit": commit, "git_dirty": dirty, "created": time.strftime("%Y-%m-%d %H:%M:%S"),
-         "host": socket.gethostname(), "n_tasks": len(rows)}, indent=2))
+         "host": socket.gethostname(), "n_tasks": len(rows), "slice": restricted or None,
+         "pilot": bool(a.pilot)}, indent=2))
     freeze = subprocess.run([sys.executable, "-m", "pip", "freeze", "--exclude-editable"],
                             capture_output=True, text=True).stdout
     (r / "config_snapshot" / "environment.txt").write_text(
@@ -430,8 +462,12 @@ def main(argv=None):
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("init")
-    s.add_argument("name"); s.add_argument("--seeds", required=True); s.add_argument("--primary-extra-seeds")
+    s.add_argument("name"); s.add_argument("--seeds"); s.add_argument("--primary-extra-seeds")
     s.add_argument("--datasets", nargs="*"); s.add_argument("--dr", nargs="*")
+    s.add_argument("--R", nargs="*", type=int); s.add_argument("--encodings", nargs="*")
+    s.add_argument("--quantum-models", nargs="*")
+    s.add_argument("--pilot", action="store_true", help="the protocol section 11 slice: credit card + Bioresponse, "
+                   "seeds 1-3, PCA/NCA/UMAP, R 2/8/16, E1/E5, FQK/PQK, all classical models")
     s = sub.add_parser("prefetch"); s.add_argument("name")
     s = sub.add_parser("submit"); s.add_argument("name"); s.add_argument("--dry-run", action="store_true")
     s = sub.add_parser("status"); s.add_argument("name"); s.add_argument("--failures", action="store_true")

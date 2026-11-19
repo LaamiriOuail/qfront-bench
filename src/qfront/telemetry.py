@@ -207,7 +207,9 @@ class Telemetry:
             wall, cpu, rss1 = time.perf_counter() - t0, _cpu_seconds() - cpu0, _rss_bytes()
             with self._lock:
                 peak = max(self._active.pop(sid), rss1)
-            rec.update(wall_s=wall, cpu_s=cpu, cpu_efficiency=cpu / max(wall * self.ncpu, 1e-9),
+            # below 0.5 s the 10 ms CPU clock makes the ratio noise, so it is left empty [decision]
+            eff = cpu / (wall * self.ncpu) if wall >= 0.5 else None
+            rec.update(wall_s=wall, cpu_s=cpu, cpu_efficiency=eff,
                        rss_start_gb=rss0 / GB, rss_end_gb=rss1 / GB, step_peak_rss_gb=peak / GB,
                        threads=_threads())
             self.steps.append(rec)

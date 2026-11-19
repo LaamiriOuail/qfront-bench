@@ -614,13 +614,15 @@ Run **on Toubkal**, on the credit-card dataset plus one large CC18 task (Bioresp
    * QSVC with Qiskit's ZZFeatureMap, 2 repetitions, feature dimension 2, not tuned; classical models at default parameters (LR051 § 7).
    * **Quantum targets** (Table 3 = Tables A2, A4; balanced accuracy, mean (SD) over 10 CV folds): **QSVC-PCA 49.93 % (1.30)** and **QSVC-LDA 64.6 % (5.08)**.
    * **Matched classical targets** (Appendix A, same reduced features): on LDA, naive Bayes **66.25 % (5.07)** and KNN 62.99 % (6.6); on PCA, CART **54.87 % (4.31)** and KNN 54.49 % (3.98).
-   * Pass if each reproduced mean lies within 2 SD of its target.
+   * LR051 does not state its normalisation, whether the ID column was dropped, or how the LDA halves were formed, and offers its notebooks only on request. The three unstated settings are therefore run as a **pre-registered grid of 8 variants** (§ 0.10): standard or min-max normalisation × ID dropped or kept × reduction fitted inside each training fold or on the whole subsample, each over 5 random 1 000-row subsamples. If the authors provide their notebooks, their exact settings replace the grid and this is logged.
+   * **Pass rule:** a variant reproduces LR051 if all six targets (the two quantum and four classical values below) lie within 2 of LR051's reported SDs of the variant's mean over the 5 subsamples. The replication passes if at least one variant does. Every variant is reported, whichever passes.
    * These rows already give a matched gap of Δ = −1.65 points (LDA, QSVC vs naive Bayes) and −4.94 points (PCA, QSVC vs CART): prior evidence in the direction of H3, from the very paper whose LDA result motivated the DR question.
    * **Not targets:** their VQA rows are single values without spread; and VQA-LDA (precision 41.30 %, recall 100 %, BA 92.54 %) is internally inconsistent at the 22 % default rate, since those recall and BA values imply 65 % precision.
    * The replication also re-runs their classical baselines *with* balanced class weights. In their Table 2, logistic regression and SVM predicted only the majority class (BA 50 %), which is the failure the class-weight rule in § 3 prevents.
    * A failed replication is investigated and documented before going further.
 2. **Identity checks:** the E1, E2 and E3 closed forms against simulation; the E5 Gaussian-twin metric G against the L = 1 closed form M = I + π²Q when the circuit is cut to one layer (§ 4.3).
-3. **Core slice:** {PCA, NCA, UMAP} × {2, 8, 16} × {E1, E5} × {FQK, PQK}, plus C0–C2.
+3. **Core slice:** {PCA, NCA, UMAP} × {2, 8, 16} × {E1, E5} × {FQK, PQK}, plus C0–C2 (`qfront-campaign init pilot --pilot`: 2 datasets × 3 seeds × 3 DR arms = 54 tasks).
+   * Because the slice omits R = 4, E2, E2′, E3 and three DR arms, full-task times are extrapolated conservatively **[decision]**: a missing R takes the cost of the next larger measured R; E2 and E3 take E1's cost (closed forms); E2′ takes E5's (simulated on fewer qubits). Kernel PCA, FastICA and the autoencoder are **not covered** by the slice; their fit time is checked separately, on one seed of Bioresponse at R = 16, before the time limit is fixed.
 4. **The pilot fixes:**
    * whether N_train = 1 000 fits the per-task time limit;
    * T and the s grid range (tuned optima must not sit at a grid edge);

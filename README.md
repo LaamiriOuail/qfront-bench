@@ -82,7 +82,7 @@ On a cluster, download them once on a login node, since compute nodes may have n
 
 ```bash
 qfront-replicate --out results/replication_lr051      # Mancilla & Pere 2022 replication grid (minutes, 1 CPU)
-qfront-campaign init pilot --seeds 1-3 --datasets default-of-credit-card-clients Bioresponse
+qfront-campaign init pilot --pilot                     # the section 11 slice (see below)
 qfront-campaign prefetch pilot && qfront-campaign submit pilot
 qfront-pilot-report pilot                             # after the pilot: seed count, grid edges, time and memory
 scripts/make_lock.sh                                  # in the production environment: write requirements-lock.txt
@@ -92,9 +92,15 @@ scripts/make_lock.sh                                  # in the production enviro
   column, where the reduction is fitted) as a pre-registered grid of 8 variants over 5 subsamples. It passes if at
   least one variant lands within 2 SD of all six reported targets (QSVC 49.93 % with PCA and 64.6 % with LDA, plus four
   classical models on the same features). All variants are reported.
+- `init --pilot` creates the protocol's pilot slice: credit card and Bioresponse, seeds 1-3, PCA / NCA / UMAP,
+  R in {2, 8, 16}, E1 and E5, FQK and PQK, and all classical models (54 tasks). The slice is written into the
+  campaign's config snapshot. `--R`, `--encodings` and `--quantum-models` restrict any campaign the same way, within
+  the protocol's factors.
 - `qfront-pilot-report` measures the seed-to-seed spread of the quantum-classical gap and applies the pre-registered
   rule (10, 20 or 30 seeds), flags tuned values at the edge of their range, and recommends the Slurm time and memory
-  from the measured tasks, with the Phase I core-hours. It writes `campaigns/pilot/pilot_report.md`.
+  from the measured tasks, with the Phase I core-hours. For a slice it extrapolates each task to the full factors
+  (missing R values take the cost of the next larger measured R; E2 and E3 take E1's cost, E2' takes E5's), which
+  overestimates on purpose; DR arms outside the slice are flagged as not covered. It writes `campaigns/pilot/pilot_report.md`.
 - `scripts/make_lock.sh` writes the exact package versions to `requirements-lock.txt`; commit it at the freeze.
   Every campaign also records `pip freeze` in `config_snapshot/environment.txt`.
 
@@ -161,7 +167,7 @@ adds Slurm's own accounting (MaxRSS, Elapsed, TotalCPU, State, exit code) for ev
 
 ## Verification
 
-`pytest` runs 99 checks, including:
+`pytest` runs 106 checks, including:
 
 - the E2′ and E5 statevectors against an independent gate-by-gate construction and PennyLane (agreement to 1e-10);
 - the E1, E2 and E3 closed-form kernels against simulation (to 1e-8);
