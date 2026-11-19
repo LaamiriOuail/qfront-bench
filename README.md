@@ -110,6 +110,7 @@ qfront-campaign prefetch phase1        # on a login node: download all datasets 
 qfront-campaign submit phase1          # submit unfinished tasks + a follow-up job that resubmits what is left
 qfront-campaign status phase1          # progress, timings, memory, estimate of time left, Slurm queue
 qfront-campaign status phase1 --failures   # failed cells and tasks that used all their attempts
+qfront-campaign resources phase1 --sacct   # time, CPU and memory per pipeline step; Slurm accounting per job
 ```
 
 How it continues by itself:
@@ -133,12 +134,34 @@ For a single task outside Slurm: `qfront-make-tasks --seeds 1 > tasks.csv && qfr
 | Classical preservation (test partition) | trustworthiness, continuity, knn_overlap (Label-T&C is computed afterwards from the saved features) |
 | Quantum preservation | cka_vs_rbf, kta, eff_rank, var_offdiag |
 | Mechanistic | g_vs_rbf, frobenius_vs_rbf, eta_max, rbf_at_s_var_offdiag, rbf_at_s_eta_max, shots_needed |
-| Resources | n_qubits, two_qubit_gates, logical_depth, dr_seconds, seconds, simulation_seconds, peak_rss_gb |
+| Circuit resources | n_qubits, two_qubit_gates, logical_depth |
+| Compute resources | step_wall_s, step_cpu_s, step_cpu_efficiency, step_peak_rss_gb (of the step that produced the row); dr_seconds, dr_cpu_s, dr_peak_rss_gb, dr_transform_s, preservation_s, identity_check_s, diagnostics_s, simulation_seconds (kernel construction only), seconds (model fitting only), peak_rss_gb (process maximum), allocated_cpus, host |
 | Provenance | feature_sha256, identity_check_maxdev, duplicate_rows, conflicting_label_groups, software versions |
+
+### Resource telemetry
+
+Every pipeline step (data loading, split, preprocessing, DR fit, DR transform, preservation, feature write, each
+classical, surrogate and quantum tuning run, identity check, kernel diagnostics, checkpoint write) runs inside a
+telemetry step that records wall time, CPU time, CPU efficiency (CPU time / wall time x allocated CPUs), memory at
+start and end, and **the step's own peak memory** (sampled every 0.5 s by a background thread). CPU time and memory
+include child processes. Attempts are numbered 1, 2, ... per task. Each task folder holds:
+
+| File | Content |
+|---|---|
+| `telemetry/hardware_<attempt>.json` | host, CPU model, logical and allocated CPUs, RAM, cgroup memory limit, Slurm job / array / node / partition / CPUs / memory, BLAS and OpenMP thread pools |
+| `telemetry/steps_<attempt>.parquet` | one record per step (above), with dataset, seed, DR, R, encoding, model |
+| `telemetry/timeline_<attempt>.parquet` | memory, CPU % and thread count every 5 s for the whole attempt; flushed every 5 min, so an attempt killed at the wall-time limit keeps it |
+| `trials/R<R>.parquet` | every tuning trial: hyperparameters, validation BA, fitting time, kernel-construction time |
+| `DONE.json` | the task summary: rows, failures, hardware, time per step, CPU time and efficiency, and **totals over all attempts** (a task resumed after the 24 h limit counts every attempt) |
+
+`qfront-campaign resources NAME` aggregates them (time share, median and maximum per step; quantum tuning time and
+peak memory by encoding and R; per-task attempts, wall-hours and CPU-hours) into `state/resources_*.csv`; `--sacct`
+adds Slurm's own accounting (MaxRSS, Elapsed, TotalCPU, State, exit code) for every submitted job in
+`state/sacct.csv`. The pilot report uses the same tables.
 
 ## Verification
 
-`pytest` runs 95 checks, including:
+`pytest` runs 99 checks, including:
 
 - the E2′ and E5 statevectors against an independent gate-by-gate construction and PennyLane (agreement to 1e-10);
 - the E1, E2 and E3 closed-form kernels against simulation (to 1e-8);

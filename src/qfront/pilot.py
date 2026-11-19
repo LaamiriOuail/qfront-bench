@@ -9,7 +9,7 @@
    recomputed with the measured SDs.
 2. Grid edges. Share of tuned s, C and gamma within 5 % (in log10) of either end of their search range, per
    encoding and model; flagged when above 10 % (decision): the range should then be widened before the freeze.
-3. Time and memory per task (from DONE.json): recommended Slurm --time (1.5 x the longest task, capped at 23:50) and
+3. Time and memory per task (from DONE.json, summed over all attempts) and per pipeline step (telemetry): recommended Slurm --time (1.5 x the longest task, capped at 23:50) and
    --mem (1.25 x the largest peak, at least 16G), and the Phase I compute in core-hours for the chosen seed count.
 The report is printed and written to campaigns/NAME/pilot_report.md.
 """
@@ -89,7 +89,8 @@ def timing(name) -> dict:
     s = [json.loads(p.read_text()) for p in (root(name) / "results").glob("*/DONE.json")]
     if not s:
         return {}
-    sec = np.array([x["seconds_this_attempt"] for x in s])
+    # all attempts of a task count: a task resumed after the wall-time limit costs the sum of its attempts
+    sec = np.array([x.get("wall_s_all_attempts", x["seconds_this_attempt"]) for x in s])
     mem = np.array([x.get("peak_rss_gb", np.nan) for x in s])
     return {"tasks": len(s), "median_s": float(np.median(sec)), "max_s": float(sec.max()),
             "median_gb": float(np.nanmedian(mem)), "max_gb": float(np.nanmax(mem))}
@@ -158,6 +159,16 @@ def report(name, cpus=8, k_core=26, n_primary=5, n_dr=6, extra=10) -> str:
                        f"27 000 requested)")
     else:
         out.append("- no finished tasks yet")
+    from qfront.campaign import resource_tables
+    rt = resource_tables(r)
+    if rt:
+        out += ["", "### Time and memory per pipeline step", "",
+                "```", rt["by_step"].to_string(), "```"]
+        if "quantum_by_encoding_R" in rt:
+            out += ["", "Quantum tuning, median wall seconds (rows: encoding; columns: R):", "",
+                    "```", rt["quantum_by_encoding_R"].to_string(), "```",
+                    "", "Quantum tuning, largest step peak memory in GB:", "",
+                    "```", rt["quantum_peak_gb_by_encoding_R"].to_string(), "```"]
     text = "\n".join(out) + "\n"
     (r / "pilot_report.md").write_text(text)
     return text

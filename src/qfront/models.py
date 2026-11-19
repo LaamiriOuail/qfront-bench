@@ -99,6 +99,7 @@ def tune_quantum(builder, models, ytr, yva, cfg, rng_s, rngs):
     is returned separately as `simulation_seconds` (builder.seconds), so it is not double-counted."""
     best = {m: None for m in models}
     own = {m: 0.0 for m in models}
+    trials = []
     include = list(cfg["bandwidth_s"].get("include", []))
     for trial in range(cfg["trials"]):
         if trial < len(include):
@@ -108,11 +109,15 @@ def tune_quantum(builder, models, ytr, yva, cfg, rng_s, rngs):
         for m in models:
             C = _logu(rngs[m], cfg["svm_C"]["log10_low"], cfg["svm_C"]["log10_high"])
             g = _logu(rngs[m], cfg["pqk_gamma"]["log10_low"], cfg["pqk_gamma"]["log10_high"]) if m == "pqk" else None
+            b0 = builder.seconds
             Ktr, Kva = builder.gram(m, s, "tr", g), builder.gram(m, s, "va", g)
             t0 = time.perf_counter()
             clf = SVC(kernel="precomputed", C=C, class_weight="balanced").fit(Ktr, ytr)
             ba = balanced_accuracy_score(yva, clf.predict(Kva))
-            own[m] += time.perf_counter() - t0
+            fit_s = time.perf_counter() - t0
+            own[m] += fit_s
+            trials.append({"trial": trial, "model": m, "s": s, "C": C, "gamma": g, "val_ba": ba,
+                           "kernel_build_s": builder.seconds - b0, "fit_s": fit_s})
             if best[m] is None or ba > best[m]["val_ba"]:
                 best[m] = {"val_ba": ba, "s": s, "C": C, "gamma": g, "clf": clf, "Ktr": Ktr}
     for m in models:
@@ -122,6 +127,7 @@ def tune_quantum(builder, models, ytr, yva, cfg, rng_s, rngs):
         b["pred"], b["score"] = b["clf"].predict(Kte), b["clf"].decision_function(Kte)
         b["seconds"] = own[m] + time.perf_counter() - t0
         b["simulation_seconds"] = builder.seconds
+        b["trials"] = [t for t in trials if t["model"] == m]
     return best
 
 
@@ -133,14 +139,17 @@ def _psd_sqrt(G):
 
 def tune_precomputed(make_gram, Ztr, ytr, Zva, yva, Zte, cfg, rng, sample):
     """Random search for an SVC on a classical kernel; make_gram(A, B, params) -> Gram; sample(rng) -> params."""
-    t0, best = time.perf_counter(), None
-    for _ in range(cfg["trials"]):
+    t0, best, trials = time.perf_counter(), None, []
+    for trial in range(cfg["trials"]):
         p = sample(rng)
         p["C"] = _logu(rng, cfg["svm_C"]["log10_low"], cfg["svm_C"]["log10_high"])
+        t1 = time.perf_counter()
         clf = SVC(kernel="precomputed", C=p["C"], class_weight="balanced").fit(make_gram(Ztr, Ztr, p), ytr)
         ba = balanced_accuracy_score(yva, clf.predict(make_gram(Zva, Ztr, p)))
+        trials.append({"trial": trial, **p, "val_ba": ba, "fit_s": time.perf_counter() - t1})
         if best is None or ba > best["val_ba"]:
             best = {"val_ba": ba, "params": p, "clf": clf}
+    best["trials"] = trials
     Kte = make_gram(Zte, Ztr, best["params"])
     best["pred"], best["score"] = best["clf"].predict(Kte), best["clf"].decision_function(Kte)
     best["seconds"] = time.perf_counter() - t0
@@ -169,8 +178,8 @@ def tune_twin(encoding, R, s, Ztr, ytr, Zva, yva, Zte, cfg, rng):
 
 # ---------- classical comparators on the same reduced features ----------
 def tune_classical(name, Ztr, ytr, Zva, yva, Zte, cfg, rng, seed):
-    t0, best = time.perf_counter(), None
-    for _ in range(cfg["trials"]):
+    t0, best, trials = time.perf_counter(), None, []
+    for trial in range(cfg["trials"]):
         C = _logu(rng, cfg["svm_C"]["log10_low"], cfg["svm_C"]["log10_high"])
         if name == "linear_svm":
             p = {"C": C}
@@ -185,10 +194,13 @@ def tune_classical(name, Ztr, ytr, Zva, yva, Zte, cfg, rng, seed):
                                                  validation_fraction=0.1, random_state=seed, **p)
         else:
             raise ValueError(name)
+        t1 = time.perf_counter()
         clf.fit(Ztr, ytr)
         ba = balanced_accuracy_score(yva, clf.predict(Zva))
+        trials.append({"trial": trial, **p, "val_ba": ba, "fit_s": time.perf_counter() - t1})
         if best is None or ba > best["val_ba"]:
             best = {"val_ba": ba, "params": p, "clf": clf}
+    best["trials"] = trials
     clf = best["clf"]
     best["pred"] = clf.predict(Zte)
     best["score"] = clf.decision_function(Zte) if hasattr(clf, "decision_function") else clf.predict_proba(Zte)[:, 1]

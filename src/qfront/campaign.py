@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import json
+import re
 import os
 import shutil
 import socket
@@ -247,18 +248,30 @@ def cmd_run_element(a):
     if (out / "DONE.json").exists():
         print(f"{task_key(t)} already done")
         return
+    from qfront.telemetry import Telemetry
+
     snap = yaml.safe_load(open(r / "config_snapshot" / "phase1.yaml"))
     t0 = time.time()
-    X, y = dataset_registry()[t.dataset]()
-    df = run_task(t.dataset, X, y, int(t.seed), t.dr, snap, checkpoint_dir=out)
+    tel = Telemetry(out, attempt=Telemetry.attempts(out) + 1)
+    try:
+        with tel.step("load_data", dataset=t.dataset):
+            X, y = dataset_registry()[t.dataset]()
+        with tel.step("task", dataset=t.dataset, seed=int(t.seed), dr=t.dr):
+            df = run_task(t.dataset, X, y, int(t.seed), t.dr, snap, checkpoint_dir=out, telemetry=tel)
+    finally:
+        tel.close()
     status = df["status"].fillna("") if "status" in df else pd.Series(dtype=str)
+    hw = tel.hardware
     summary = {"task": task_key(t), "rows": len(df), "failed_cells": int(status.str.startswith("failed").sum()),
                "skipped_R": int(status.str.startswith("skipped").sum()),
                "seconds_this_attempt": round(time.time() - t0, 1), "host": socket.gethostname(),
-               "slurm_job": os.environ.get("SLURM_JOB_ID"), "slurm_array_task": os.environ.get("SLURM_ARRAY_TASK_ID"),
-               "finished": time.strftime("%Y-%m-%d %H:%M:%S")}
-    if "peak_rss_gb" in df:
-        summary["peak_rss_gb"] = float(df["peak_rss_gb"].max())
+               "slurm_job": os.environ.get("SLURM_JOB_ID"), "slurm_array_job": os.environ.get("SLURM_ARRAY_JOB_ID"),
+               "slurm_array_task": os.environ.get("SLURM_ARRAY_TASK_ID"),
+               "finished": time.strftime("%Y-%m-%d %H:%M:%S"),
+               "cpu_model": hw["cpu_model"], "allocated_cpus": hw["allocated_cpus"],
+               "cgroup_memory_limit_gb": hw["cgroup_memory_limit_gb"], **tel.summary(), **Telemetry.totals(out)}
+    summary["peak_rss_gb"] = max(summary.get("peak_rss_gb", 0.0), summary.get("peak_rss_gb_all_attempts", 0.0))
+    summary["cpu_efficiency"] = round(summary.get("cpu_s", 0.0) / max(summary["wall_s"] * hw["allocated_cpus"], 1e-9), 3)
     tmp = out / "DONE.json.tmp"
     tmp.write_text(json.dumps(summary, indent=1))
     os.replace(tmp, out / "DONE.json")
@@ -291,10 +304,10 @@ def cmd_status(a):
             print(f"  {s:12s} {int(c[s])}")
     summaries = [json.loads(p.read_text()) for p in (r / "results").glob("*/DONE.json")]
     if summaries:
-        sec = pd.Series([s["seconds_this_attempt"] for s in summaries])
+        sec = pd.Series([s.get("wall_s_all_attempts", s["seconds_this_attempt"]) for s in summaries])
         mem = pd.Series([s.get("peak_rss_gb", float("nan")) for s in summaries])
         failed = sum(s["failed_cells"] for s in summaries)
-        print(f"  task time   median {sec.median() / 60:.1f} min, max {sec.max() / 3600:.2f} h (last attempt)")
+        print(f"  task time   median {sec.median() / 60:.1f} min, max {sec.max() / 3600:.2f} h (all attempts)")
         print(f"  peak memory median {mem.median():.2f} GB, max {mem.max():.2f} GB")
         print(f"  failed cells inside finished tasks: {failed} (see --failures)")
         left = n - done
@@ -327,6 +340,91 @@ def cmd_status(a):
             print("\ntasks that used all attempts:", ", ".join(tasks[gave_up].key[:20]))
 
 
+# ---------- resources ----------
+SACCT_FIELDS = "JobID,JobName,State,ExitCode,NodeList,AllocCPUS,ReqMem,MaxRSS,AveRSS,Elapsed,TotalCPU,CPUTime,Timelimit"
+
+
+def _sacct(r) -> pd.DataFrame | None:
+    """Slurm accounting for every job this campaign submitted (job ids from state/submissions.log)."""
+    if not shutil.which("sacct"):
+        return None
+    log = (r / "state" / "submissions.log")
+    text = log.read_text() if log.exists() else ""
+    ids = {i for grp in re.findall(r"job\(s\) ([\d,]+)", text) for i in grp.split(",") if i}
+    ids |= set(re.findall(r"follow-up job (\d+)", text))
+    ids = sorted(ids)
+    if not ids:
+        return None
+    out = subprocess.run(["sacct", "-j", ",".join(ids), "--parsable2", "--noheader", "--units=G",
+                          f"--format={SACCT_FIELDS}"], capture_output=True, text=True).stdout
+    rows = [ln.split("|") for ln in out.splitlines() if ln]
+    return pd.DataFrame(rows, columns=SACCT_FIELDS.split(",")) if rows else None
+
+
+def resource_tables(r) -> dict:
+    """Per-step, per-(encoding, R) and per-task resources over every attempt of every task."""
+    from qfront.telemetry import Telemetry
+
+    steps = [pd.read_parquet(p).assign(task=p.parent.parent.name)
+             for p in (r / "results").glob("*/telemetry/steps_*.parquet")]
+    if not steps:
+        return {}
+    s = pd.concat(steps, ignore_index=True)
+    inner = s[~s.step.isin(["task"])]
+    by_step = inner.groupby("step").agg(n=("wall_s", "size"), wall_h_total=("wall_s", lambda x: x.sum() / 3600),
+                                        wall_s_median=("wall_s", "median"), wall_s_max=("wall_s", "max"),
+                                        cpu_efficiency_median=("cpu_efficiency", "median"),
+                                        peak_rss_gb_max=("step_peak_rss_gb", "max")).sort_values(
+        "wall_h_total", ascending=False)
+    by_step["share_of_time"] = by_step.wall_h_total / by_step.wall_h_total.sum()
+    out = {"by_step": by_step.round(3)}
+    q = inner[inner.step == "quantum_tune"]
+    if not q.empty and {"encoding", "R"} <= set(q.columns) and q[["encoding", "R"]].notna().all(axis=None):
+        out["quantum_by_encoding_R"] = q.pivot_table(index="encoding", columns="R", values="wall_s",
+                                                     aggfunc="median").round(1)
+        out["quantum_peak_gb_by_encoding_R"] = q.pivot_table(index="encoding", columns="R",
+                                                             values="step_peak_rss_gb", aggfunc="max").round(2)
+    tasks = []                       # from Telemetry.totals, so attempts killed at the wall-time limit count too
+    for task in sorted(s.task.unique()):
+        t = Telemetry.totals(r / "results" / task)
+        tasks.append({"task": task, "attempts": t.get("attempts", 0),
+                      "wall_h": t.get("wall_s_all_attempts", 0.0) / 3600,
+                      "cpu_h": t.get("cpu_s_all_attempts", 0.0) / 3600,
+                      "peak_rss_gb": t.get("peak_rss_gb_all_attempts")})
+    out["by_task"] = pd.DataFrame(tasks).set_index("task").round(3)
+    return out
+
+
+def cmd_resources(a):
+    r = root(a.name)
+    t = resource_tables(r)
+    if not t:
+        print("no telemetry yet")
+        return
+    (r / "state").mkdir(exist_ok=True)
+    for k, v in t.items():
+        v.to_csv(r / "state" / f"resources_{k}.csv")
+    print("time and memory per pipeline step (all tasks, all attempts):")
+    print(t["by_step"].to_string())
+    if "quantum_by_encoding_R" in t:
+        print("\nquantum tuning, median wall seconds by encoding (rows) and R (columns):")
+        print(t["quantum_by_encoding_R"].to_string())
+        print("\nquantum tuning, largest step peak memory in GB:")
+        print(t["quantum_peak_gb_by_encoding_R"].to_string())
+    bt = t["by_task"]
+    print(f"\ntasks with telemetry: {len(bt)}; total {bt.wall_h.sum():.1f} wall-h, {bt.cpu_h.sum():.1f} CPU-h; "
+          f"{int((bt.attempts > 1).sum())} needed more than one attempt")
+    if a.sacct:
+        sa = _sacct(r)
+        if sa is None:
+            print("\nsacct: not available here or no submitted jobs")
+        else:
+            sa.to_csv(r / "state" / "sacct.csv", index=False)
+            print(f"\nsacct: {len(sa)} records written to state/sacct.csv; states: "
+                  + ", ".join(f"{k} {v}" for k, v in sa.State.str.split().str[0].value_counts().items()))
+    print(f"\ntables written to {r / 'state'}/resources_*.csv")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="qfront-campaign", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -339,9 +437,10 @@ def main(argv=None):
     s = sub.add_parser("status"); s.add_argument("name"); s.add_argument("--failures", action="store_true")
     s = sub.add_parser("run-element"); s.add_argument("name"); s.add_argument("round", type=int)
     s.add_argument("index", type=int)
+    s = sub.add_parser("resources"); s.add_argument("name"); s.add_argument("--sacct", action="store_true")
     a = p.parse_args(argv)
     {"init": cmd_init, "prefetch": cmd_prefetch, "submit": cmd_submit, "status": cmd_status,
-     "run-element": cmd_run_element}[a.cmd](a)
+     "run-element": cmd_run_element, "resources": cmd_resources}[a.cmd](a)
 
 
 if __name__ == "__main__":
