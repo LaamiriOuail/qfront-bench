@@ -32,7 +32,7 @@ subsample only; the test set is scored once.
 
 | Layer | What it does | Module |
 |---|---|---|
-| L0 Data | 26 datasets; duplicate audit; stratified validation and test (20 % each, at most 2 000 rows); training subsample of 1 000 rows | `qfront.data` |
+| L0 Data | 26 datasets; identical rows kept together in one partition; stratified validation and test (20 % each, at most 2 000 rows); training subsample of 1 000 rows | `qfront.data` |
 | L1 Preprocess | median imputation, one-hot encoding, standardisation of numeric features | `qfront.preprocess` |
 | L2 DR | PCA · kernel PCA · FastICA · NCA · UMAP · autoencoder, to R ∈ {2, 4, 8, 16} | `qfront.dr` |
 | L3 Scale | min-max to [−1, 1]; the bandwidth s rescales inputs inside the encoding | `qfront.preprocess` |
@@ -81,9 +81,9 @@ On a cluster, download them once on a login node, since compute nodes may have n
 ## Running Phase I
 
 ```bash
-qfront-make-tasks --seeds 1-10 > tasks.csv      # 26 datasets × 10 seeds × 6 DR arms = 1 560 tasks
+qfront-make-tasks --seeds 1-10 --primary-extra-seeds 11-20 > tasks.csv   # 1 560 + 300 extra-seed tasks = 1 860
 qfront-run-task tasks.csv 0 --out results       # one task
-sbatch --array=0-1559%200 slurm/phase1_array.sbatch tasks.csv   # all tasks on a Slurm cluster
+mkdir -p logs && sbatch --array=0-1859%200 slurm/phase1_array.sbatch tasks.csv   # all tasks on a Slurm cluster
 ```
 
 Each task writes `results/<dataset>__s<seed>__<dr>.parquet`: one row per (R, model, encoding) with the
@@ -93,12 +93,18 @@ for your cluster.
 
 ## Verification
 
-`pytest` runs 76 checks, including:
+`pytest` runs 86 checks, including:
 
 - the E2′ and E5 statevectors against an independent gate-by-gate construction and PennyLane (agreement to 1e-10);
 - the E1, E2 and E3 closed-form kernels against simulation (to 1e-8);
 - the Gaussian-twin metric against the one-layer closed form I + π²Q of [21, Prop. 1];
-- disjoint, stratified splits; identical features for every model in a cell; an end-to-end run.
+- disjoint, stratified splits; identical features for every model in a cell; an end-to-end run;
+- batched (memory-bounded) kernel construction equal to the direct computation; one simulation per bandwidth shared
+  by FQK and PQK; per-cell random streams; failed cells recorded without stopping the task.
+
+Each run also checks the closed-form kernels against simulation (on 50 training points) and stores the largest
+deviation, and records the software versions with every result row. A 16-qubit E5 kernel build peaks at about 3 GB
+at N_train = 1 000.
 
 ## Repository layout
 

@@ -19,8 +19,19 @@ import yaml
 from qfront.data import qml_benchmarks_hidden_manifold as qmlb
 
 ROOT = Path(__file__).resolve().parents[3]
-CONFIGS = ROOT / "configs"
-DATA_HOME = Path(os.environ.get("QFRONT_DATA_HOME", ROOT / "data_cache"))
+
+
+def _configs_dir() -> Path:
+    """QFRONT_CONFIGS, else the repository's configs/ (editable or source checkout), else ./configs."""
+    env = os.environ.get("QFRONT_CONFIGS")
+    for cand in ([Path(env)] if env else []) + [ROOT / "configs", Path.cwd() / "configs"]:
+        if (cand / "phase1.yaml").exists():
+            return cand
+    raise FileNotFoundError("configs/ not found: set QFRONT_CONFIGS or run from the repository root")
+
+
+CONFIGS = _configs_dir()
+DATA_HOME = Path(os.environ.get("QFRONT_DATA_HOME", Path.cwd() / "data_cache"))
 
 
 def _binary(y) -> np.ndarray:
@@ -40,12 +51,20 @@ def load_openml(data_id: int):
 
 
 def load_credit_card():
-    from ucimlrepo import fetch_ucirepo
+    """Fetched once from UCI and cached as parquet in DATA_HOME, so compute nodes need no internet access."""
+    path = DATA_HOME / "uci" / "uci_350_default_of_credit_card_clients.parquet"
+    if not path.exists():
+        from ucimlrepo import fetch_ucirepo
 
-    ds = fetch_ucirepo(id=350)
-    X = ds.data.features.copy()
-    y = ds.data.targets.iloc[:, 0]
-    return X, _binary(y)
+        ds = fetch_ucirepo(id=350)
+        df = ds.data.features.copy()
+        df["__target__"] = ds.data.targets.iloc[:, 0].to_numpy()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        df.to_parquet(tmp)
+        os.replace(tmp, path)
+    df = pd.read_parquet(path)
+    return df.drop(columns="__target__"), _binary(df["__target__"])
 
 
 def load_fashion_mnist_shirt_dress():

@@ -107,6 +107,11 @@ Also confirmed in this pass: NCA learns a non-square d × D projection, so it gi
 * Sources: LR049 (channel definitions), LR110 (noisy-kernel and shot model; indefinite kernels), LR117 (noise-induced concentration, Thm. 3), LR135 (fake backends), LR148 (channels, p levels, density-matrix limit), LR065 (low-rank extension).
 * New hypotheses: H7 (confirmatory, its own family at α = 0.05) and H8 (secondary).
 
+### 0.9 v0.9, code review amendments (2026-11-19, before any data)
+
+* **Duplicates:** group-aware split instead of deletion (§ 3, rule 2), confirmed by the supervisor.
+* **RBF bandwidth grid:** γ ∈ 10^[−4, 2], matched to the quantum bandwidth s ∈ 10^[−2, 1] through γ ≈ s² (for E1 at small s, ∏ cos²(s·Δᵢ) ≈ exp(−s²‖Δ‖²)), as § 4.4 requires grids of the same size.
+
 ---
 
 ## 1. Research question and hypotheses
@@ -180,7 +185,7 @@ Rules (leakage control after Hashmi et al. 2026, LR122; other sources as stated)
 1. **Imputation, scaling and DR are fitted on training data only**, as one `sklearn.pipeline.Pipeline`.
    * Hassan et al. 2026 (LR147) measured what happens otherwise: fitting DR on all the data inflated accuracy by 4.6 (LDA) to 7.8 (NCA) points.
    * This is also why t-SNE is kept out of the core. It is non-parametric: it builds no map f(x) from the data space to the embedding. New points can only be placed by a nearest-neighbour heuristic (Kobak & Berens 2019, LR028, "Positioning new points"), which assumes every new point has close neighbours in the reference set. openTSNE's `transform` is used in S4 instead.
-2. **Duplicate audit** between partitions before splitting (LR122).
+2. **Duplicates never cross partitions** (after LR122). Rows with identical features form a group, and a whole group goes to one partition; no row is deleted, and groups whose copies disagree on the label stay in as label noise. The number of duplicate rows and of conflicting-label groups is recorded with every result. **[decision, confirmed by the supervisor 2026-11-19]**: deleting duplicates would have removed 7–48 % of the rows of 10 of the 22 OpenML-CC18 tasks (PhishingWebsites 48 %, kc1 44 %, kc2 29 %).
 3. **Scaling is fixed in two places.** Before DR: numeric features are standardised; one-hot columns are left as 0/1. After DR: min-max to [−1, 1] fitted on the training subsample, so that angle encodings see a bounded range, as in LR130 ([−π/2, π/2]) and LR133 (tuned range width); validation and test values outside [−1, 1] are kept, not clipped, and their share is logged. **No PCA pre-reduction** precedes any DR arm: Huang et al. 2022 (LR009) found UMAP not robust to the number of PCs used as pre-processing.
    * **Why:** standardisation before PCA is the usual choice in the closest QML benchmarks (LR120, LR122). Gillani et al. 2026 (LR148, § 4.2) showed the problem with mixed data: standard-scaling sparse one-hot columns let them dominate, so 8 principal components kept only ~27 % of variance on NSL-KDD against 84.1 % with min-max scaling. Leaving one-hot columns unscaled avoids that while keeping numeric features standardised. Both alternatives, standardise-all and min-max-all, are sensitivity analyses in S1 (§ 4.5). **[decision]**
 4. **One validation split, not inner k-fold CV.** **[decision]**

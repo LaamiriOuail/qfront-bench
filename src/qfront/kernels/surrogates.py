@@ -32,14 +32,16 @@ def twin_metric(encoding: str, R: int, h: float = 1e-5, state_fn=None) -> np.nda
         e[0, i], e[1, i] = h, -h
         pp, pm = f(e)
         J[:, i] = (pp - pm) / (2 * h)
-    P = np.eye(psi0.size) - np.outer(psi0, psi0.conj())
-    return np.real(J.conj().T @ P @ J)
+    # Re[J^H (I - |psi0><psi0|) J] = Re[J^H J - (J^H psi0)(psi0^H J)]; never forms the 2^n x 2^n projector
+    v = J.conj().T @ psi0
+    return np.real(J.conj().T @ J - np.outer(v, v.conj()))
 
 
 def twin(X, Y, s, G):
-    U = X[:, None, :] - Y[None, :, :]
-    q = np.einsum("abi,ij,abj->ab", U, G, U)
-    return np.exp(-(s**2) * q)
+    """exp(-s^2 u^T G u) via u^T G u = |G^(1/2) u|^2, without forming the N1 x N2 x R difference array."""
+    w, V = np.linalg.eigh((G + G.T) / 2)
+    Gh = (V * np.sqrt(np.clip(w, 0, None))) @ V.T
+    return np.exp(-(s**2) * sq_dists(X @ Gh, Y @ Gh))
 
 
 def signless_laplacian_chain(n: int) -> np.ndarray:

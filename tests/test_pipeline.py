@@ -5,7 +5,7 @@ import pytest
 import yaml
 
 from qfront.data.loaders import CONFIGS
-from qfront.data.splits import drop_duplicates, make_split
+from qfront.data.splits import duplicate_groups, duplicate_stats, make_split
 from qfront.dr.arms import ae_widths, make_arm
 from qfront.metrics import kernel_diag as kd
 from qfront.pipeline import run_task
@@ -27,10 +27,18 @@ def test_small_dataset_trains_on_whole_pool():
     assert len(sp.train) == len(sp.pool) == 522 - 2 * 104
 
 
-def test_drop_duplicates():
-    X = pd.DataFrame({"a": [1, 1, 2], "b": [3, 3, 4]})
-    X2, y2, n = drop_duplicates(X, np.array([0, 0, 1]))
-    assert n == 1 and len(X2) == 2
+def test_duplicates_never_cross_partitions():
+    rng = np.random.default_rng(0)
+    base = pd.DataFrame(rng.integers(0, 3, size=(300, 4)))          # many exact duplicates
+    y = (base.sum(axis=1) > 4).to_numpy().astype(int)
+    g = duplicate_groups(base)
+    assert g.max() + 1 < len(base)
+    sp = make_split(y, seed=5, groups=g)
+    parts = {"tr": set(g[sp.pool]), "va": set(g[sp.val]), "te": set(g[sp.test])}
+    assert not (parts["tr"] & parts["va"]) and not (parts["tr"] & parts["te"]) and not (parts["va"] & parts["te"])
+    assert len(sp.pool) + len(sp.val) + len(sp.test) == len(base)    # every row kept
+    st = duplicate_stats(g, y)
+    assert st["duplicate_rows"] > 0
 
 
 @pytest.mark.parametrize("D,R,expected", [(784, 2, [784, 392, 196, 98, 49, 24, 12, 6, 3, 2]),
@@ -69,7 +77,7 @@ def test_end_to_end_smoke():
     cfg["tuning"]["trials"] = 3
     df = run_task("smoke", X, y, seed=1, dr="pca", cfg=cfg, R_values=[2, 4], encodings=["E1", "E3", "E5"])
     ok = df[df.status == "ok"]
-    assert set(ok.side) == {"classical", "quantum"}
+    assert set(ok.side) == {"classical", "quantum", "surrogate"}   # poly2 per R; twin for the simulated E5
     assert ok.groupby("R").feature_sha256.nunique().eq(1).all()      # identical features for every model
     q = ok[ok.side == "quantum"]
     assert len(q) == 2 * 3 * 2 and q.test_balanced_accuracy.between(0, 1).all()

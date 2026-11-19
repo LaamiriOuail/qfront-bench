@@ -1,11 +1,12 @@
 """Command-line entry points.
 
-qfront-make-tasks --seeds 1-10 [--datasets ...] > tasks.csv     one row per (dataset, seed, DR arm): the Slurm array
+qfront-make-tasks --seeds 1-10 [--primary-extra-seeds 11-20] [--datasets ...] > tasks.csv     one row per (dataset, seed, DR arm): the Slurm array
 qfront-run-task tasks.csv INDEX --out results/                 runs row INDEX and writes results/<dataset>__s<seed>__<dr>.parquet
 """
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -29,11 +30,15 @@ def make_tasks(argv=None):
     p.add_argument("--seeds", required=True, help="e.g. 1-10 or 1,2,3")
     p.add_argument("--datasets", nargs="*", help="default: all 26")
     p.add_argument("--dr", nargs="*", help="default: all six arms")
+    p.add_argument("--primary-extra-seeds", help="extra seeds for the primary datasets only (section 7.1), e.g. 11-20")
     a = p.parse_args(argv)
     cfg = _cfg()
     names = a.datasets or list(dataset_registry())
     drs = a.dr or cfg["factors"]["dr"]
     rows = [(d, s, r) for d in names for s in _seeds(a.seeds) for r in drs]
+    if a.primary_extra_seeds:
+        primary = [d for d in cfg["seeds"]["primary_datasets"] if d in names]
+        rows += [(d, s, r) for d in primary for s in _seeds(a.primary_extra_seeds) for r in drs]
     pd.DataFrame(rows, columns=["dataset", "seed", "dr"]).to_csv(sys.stdout, index_label="task")
 
 
@@ -53,5 +58,7 @@ def run_task(argv=None):
     X, y = dataset_registry()[t.dataset]()
     df = _run(t.dataset, X, y, int(t.seed), t.dr, _cfg())
     out.parent.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(out)
+    tmp = out.with_suffix(".parquet.tmp")      # write then rename, so a killed task never leaves a 'done' file
+    df.to_parquet(tmp)
+    os.replace(tmp, out)
     print(f"wrote {len(df)} rows -> {out}")

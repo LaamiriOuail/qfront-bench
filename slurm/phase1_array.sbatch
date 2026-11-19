@@ -4,6 +4,7 @@
 #
 # Usage:
 #   qfront-make-tasks --seeds 1-10 > tasks.csv            # 26 datasets x 10 seeds x 6 DR = 1 560 tasks (+ extra seeds)
+#   mkdir -p logs                                          # Slurm opens the log files before the job starts
 #   N=$(($(wc -l < tasks.csv) - 2))
 #   sbatch --array=0-$N%200 slurm/phase1_array.sbatch tasks.csv
 #

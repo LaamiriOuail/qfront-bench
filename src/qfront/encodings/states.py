@@ -124,6 +124,8 @@ def e2p(X: np.ndarray, s: float) -> np.ndarray:
 def e3(X: np.ndarray, s: float) -> np.ndarray:
     """Padded amplitude: (s x_1..s x_R, kappa..kappa)/norm, 2R amplitudes, kappa = 1/2**n (Bowles et al., LR130)."""
     N, R = X.shape
+    if R & (R - 1):
+        raise ValueError(f"E3 needs R to be a power of two (got {R})")
     n = n_qubits("E3", R)
     kappa = 1.0 / 2**n
     v = np.concatenate([s * X, np.full((N, R), kappa)], axis=1).astype(CDTYPE)
@@ -154,5 +156,23 @@ def e5(X: np.ndarray, s: float, layers: int = 2) -> np.ndarray:
 ENCODERS = {"E1": e1, "E2": e2, "E2p": e2p, "E3": e3, "E5": e5}
 
 
-def encode(encoding: str, X: np.ndarray, s: float) -> np.ndarray:
-    return ENCODERS[encoding](np.asarray(X, dtype=float), float(s))
+def encode(encoding: str, X: np.ndarray, s: float, batch: int | None = None) -> np.ndarray:
+    """Statevectors for all rows of X. With `batch`, rows are encoded in chunks so the temporary arrays of the
+    E5 construction (phases, diagonal, two transform copies) stay at batch x 2^n instead of N x 2^n."""
+    X = np.asarray(X, dtype=float)
+    f = ENCODERS[encoding]
+    if batch is None or len(X) <= batch:
+        return f(X, float(s))
+    first = f(X[:batch], float(s))
+    out = np.empty((len(X), first.shape[1]), dtype=CDTYPE)
+    out[:batch] = first
+    for i in range(batch, len(X), batch):
+        out[i:i + batch] = f(X[i:i + batch], float(s))
+    return out
+
+
+def iter_encode(encoding: str, X: np.ndarray, s: float, batch: int = 256):
+    """Yield (row slice, statevectors) chunk by chunk; nothing larger than batch x 2^n is held."""
+    X = np.asarray(X, dtype=float)
+    for i in range(0, len(X), batch):
+        yield slice(i, i + batch), ENCODERS[encoding](X[i:i + batch], float(s))

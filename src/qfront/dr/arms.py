@@ -137,6 +137,8 @@ class AutoencoderArm:
                 bad += 1
                 if bad >= self.patience:
                     break
+        if best_state is None:
+            raise RuntimeError("autoencoder hold-out loss was never finite (diverged or degenerate input)")
         with torch.no_grad():
             for p, q in zip(self.enc.parameters(), best_state[0]):
                 p.copy_(q)

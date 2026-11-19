@@ -29,7 +29,7 @@ tuning:                                    # section 3 rule 6 and section 4.4
   bandwidth_s: {log10_low: -2.0, log10_high: 1.0, include: [0.7853981634]}   # pi/4 = LR130's angle range; range set by the pilot
   svm_C: {log10_low: -2.0, log10_high: 3.0}
   pqk_gamma: {log10_low: -3.0, log10_high: 1.0}
-  rbf_gamma: {log10_low: -3.0, log10_high: 2.0}
+  rbf_gamma: {log10_low: -4.0, log10_high: 2.0}   # matched to s: for E1 at small s, prod cos^2(s d) ~ exp(-s^2 |d|^2), so gamma ~ s^2 and s in 10^[-2,1] -> gamma in 10^[-4,2] (section 4.4: grids of the same size)
   class_weight: balanced                   # section 3 rule 8
 
 encodings:                                 # section 4.2
