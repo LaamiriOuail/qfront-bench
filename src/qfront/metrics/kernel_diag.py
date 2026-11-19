@@ -69,3 +69,15 @@ def negative_eigen_mass(K) -> float:
     """Share of |eigenvalue| mass that is negative (Phase II: noisy kernels can be indefinite, LR110)."""
     w = np.linalg.eigvalsh((K + K.T) / 2)
     return float(-w[w < 0].sum() / np.abs(w).sum())
+
+
+def frobenius_rel(K_C, K_Q) -> float:
+    """||K_Q - K_C||_F / ||K_C||_F, both trace-normalised to N (decision; LR120 compares Gram matrices entry by entry)."""
+    n = len(K_C)
+    a, b = K_C * n / np.trace(K_C), K_Q * n / np.trace(K_Q)
+    return float(np.linalg.norm(b - a) / np.linalg.norm(a))
+
+
+def eta_max(K) -> float:
+    """Largest eigenvalue of K / N (LR120 tracks the largest eigenvalue across bandwidths)."""
+    return float(np.linalg.eigvalsh((K + K.T) / 2)[-1] / len(K))

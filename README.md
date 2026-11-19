@@ -78,22 +78,47 @@ pytest                                          # all checks must pass before an
 Python ≥ 3.10. Datasets are downloaded on first use and cached in `QFRONT_DATA_HOME` (default `./data_cache`).
 On a cluster, download them once on a login node, since compute nodes may have no internet access.
 
-## Running Phase I
+## Running Phase I on a Slurm cluster
+
+The campaign tool handles job creation, progress tracking and continuation across wall-time limits (built for the
+24 h limit on Toubkal).
 
 ```bash
-qfront-make-tasks --seeds 1-10 --primary-extra-seeds 11-20 > tasks.csv   # 1 560 + 300 extra-seed tasks = 1 860
-qfront-run-task tasks.csv 0 --out results       # one task
-mkdir -p logs && sbatch --array=0-1859%200 slurm/phase1_array.sbatch tasks.csv   # all tasks on a Slurm cluster
+qfront-campaign init phase1 --seeds 1-10 --primary-extra-seeds 11-20   # 1 860 tasks + config snapshot + git commit
+#   edit campaigns/phase1/campaign.yaml once: partition, account, setup lines (module load, venv)
+qfront-campaign prefetch phase1        # on a login node: download all datasets into QFRONT_DATA_HOME
+qfront-campaign submit phase1          # submit unfinished tasks + a follow-up job that resubmits what is left
+qfront-campaign status phase1          # progress, timings, memory, estimate of time left, Slurm queue
+qfront-campaign status phase1 --failures   # failed cells and tasks that used all their attempts
 ```
 
-Each task writes `results/<dataset>__s<seed>__<dr>.parquet`: one row per (R, model, encoding) with the
-validation-best settings, test metrics, kernel diagnostics, timings and a SHA-256 of the reduced features, which
-shows that every model in a cell saw the same input. Set the partition, account and time limit in the Slurm script
-for your cluster.
+How it continues by itself:
+
+- A task (one dataset, seed and DR method) saves each target dimension R as soon as it finishes
+  (`results/<task>/R<R>.parquet`, plus the reduced features in `R<R>_features.npz`) and writes `DONE.json` at the end.
+- `submit` sends the unfinished tasks as Slurm arrays (time limit 23:50 by default) and a small follow-up job that
+  starts when the arrays end, for any reason. The follow-up runs `submit` again, so tasks stopped by the time limit
+  are resubmitted and resume at their first unfinished R.
+- Each task has at most `max_attempts` submissions (default 4); the chain stops when every task is done or has used
+  its attempts. A lock prevents two submissions at once.
+
+For a single task outside Slurm: `qfront-make-tasks --seeds 1 > tasks.csv && qfront-run-task tasks.csv 0`.
+
+### What each result row holds
+
+| Family | Columns |
+|---|---|
+| Identification | dataset, seed, dr, R, side (classical / quantum / surrogate), model, encoding, params, status |
+| Predictive (test) | test_balanced_accuracy (primary), test_macro_f1, test_roc_auc, test_mcc, val_ba |
+| Classical preservation (test partition) | trustworthiness, continuity, knn_overlap (Label-T&C is computed afterwards from the saved features) |
+| Quantum preservation | cka_vs_rbf, kta, eff_rank, var_offdiag |
+| Mechanistic | g_vs_rbf, frobenius_vs_rbf, eta_max, rbf_at_s_var_offdiag, rbf_at_s_eta_max, shots_needed |
+| Resources | n_qubits, two_qubit_gates, logical_depth, dr_seconds, seconds, simulation_seconds, peak_rss_gb |
+| Provenance | feature_sha256, identity_check_maxdev, duplicate_rows, conflicting_label_groups, software versions |
 
 ## Verification
 
-`pytest` runs 86 checks, including:
+`pytest` runs 89 checks, including:
 
 - the E2′ and E5 statevectors against an independent gate-by-gate construction and PennyLane (agreement to 1e-10);
 - the E1, E2 and E3 closed-form kernels against simulation (to 1e-8);

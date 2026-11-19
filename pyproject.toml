@@ -28,6 +28,7 @@ dev = ["pytest>=7"]
 [project.scripts]
 qfront-make-tasks = "qfront.cli:make_tasks"
 qfront-run-task = "qfront.cli:run_task"
+qfront-campaign = "qfront.campaign:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
