@@ -131,7 +131,7 @@ def run_task(dataset: str, X: pd.DataFrame, y: np.ndarray, seed: int, dr: str, c
     rows = []
     base = dict(dataset=dataset, seed=seed, dr=dr, n_train=len(split.train), n_val=len(split.val),
                 n_test=len(split.test), D_after_preprocess=D, **duplicate_stats(groups, y),
-                protocol_version=cfg["protocol_version"], allocated_cpus=tel.ncpu, host=tel.hardware["host"],
+                protocol_version=cfg["protocol_version"], tier=cfg.get("tier", "core"), allocated_cpus=tel.ncpu, host=tel.hardware["host"],
                 **_versions())
 
     done_frames = []

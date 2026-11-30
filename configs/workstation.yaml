@@ -1,0 +1,15 @@
+# Workstation tier W (protocol section 10.1, decision 28): the C1 design cut to fit one ordinary machine.
+# Everything not listed here is inherited unchanged from phase1.yaml, so a W cell is computed exactly like a core cell;
+# W has fewer cells, not different ones. W is descriptive (section 7.6); the confirmatory H1-H3 tests need the core.
+
+inherits: phase1.yaml
+
+overrides:
+  factors:
+    R: [2, 4, 8]                 # section 10.1: at most 8 qubits for E1/E5 (16 qubits costs >= 2^8 more per state)
+  tier: W                        # written into every result row, so W and core results are never pooled by mistake
+
+workstation:
+  datasets: primary              # section 10.1: the 5 primary datasets of seeds.primary_datasets
+  seeds: "1-10"                  # section 10.1: the 10 core seeds; no primary_extra seeds in W
+  jobs: 3                        # decision: worker processes, each with one BLAS thread; set to (physical cores - 1)

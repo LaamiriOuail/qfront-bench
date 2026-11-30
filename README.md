@@ -131,6 +131,24 @@ How it continues by itself:
 
 For a single task outside Slurm: `qfront-make-tasks --seeds 1 > tasks.csv && qfront-run-task tasks.csv 0`.
 
+## Running on an ordinary machine (workstation tier W)
+
+The full design needs an HPC allocation (protocol § 10), almost entirely because of the 16-qubit statevector kernels.
+Tier W (protocol § 10.1, `configs/workstation.yaml`) keeps every method, split, tuning rule and metric of the core
+and drops what does not fit one machine: R stops at 8 (at most 8 qubits), and it runs the 5 primary datasets × the
+10 core seeds. A W cell is computed exactly like a core cell, and each row carries `tier = W`.
+
+```bash
+qfront-make-tasks --config workstation.yaml > tasks_w.csv        # 5 datasets x 10 seeds x DR arms
+qfront-run-local tasks_w.csv --config workstation.yaml --jobs 3 --out results_w/
+```
+
+`--jobs` is the number of worker processes, each with one BLAS thread; use the number of physical cores minus one.
+Finished tasks are skipped on restart; an interrupted task restarts from its beginning. The runner writes one parquet
+file per task, but no per-trial records, reduced features or `DONE.json`, so `qfront-campaign` and
+`qfront-pilot-report` do not read its output. W supports descriptive rankings, Pareto
+fronts and critical-difference diagrams on the primary datasets (protocol § 7.6), not the confirmatory H1–H3 tests.
+
 ### What each result row holds
 
 | Family | Columns |

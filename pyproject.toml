@@ -30,6 +30,7 @@ dev = ["pytest>=7"]
 [project.scripts]
 qfront-make-tasks = "qfront.cli:make_tasks"
 qfront-run-task = "qfront.cli:run_task"
+qfront-run-local = "qfront.cli:run_local"
 qfront-campaign = "qfront.campaign:main"
 qfront-replicate = "qfront.replication:main"
 qfront-pilot-report = "qfront.pilot:main"
