@@ -7,7 +7,9 @@
    per-seed mean Delta, pooled over datasets; the cell SD is the SD of Delta across (DR, R) cells within a seed,
    pooled. The pre-registered rule (section 7.1) maps the seed SD to 10, 20 or 30 seeds; power at that count is
    recomputed with the measured SDs.
-2. Grid edges. Share of tuned s, C and gamma within 5 % (in log10) of either end of their search range, per
+2. Grid edges and tuning budget. Edges: share of tuned s, C and gamma at a range end (below). Budget: per model
+   family, the median gain in best validation BA between trial T/2 and trial T; above 0.5 pt, T is doubled for all.
+   Grid edges. Share of tuned s, C and gamma within 5 % (in log10) of either end of their search range, per
    encoding and model; flagged when above 10 % (decision): the range should then be widened before the freeze.
 3. Time and memory per task (from DONE.json, summed over all attempts) and per pipeline step (telemetry): recommended Slurm --time (1.5 x the longest task, capped at 23:50) and
    --mem (1.25 x the largest peak, at least 16G), and the Phase I compute in core-hours for the chosen seed count.
@@ -28,6 +30,7 @@ from qfront.campaign import root
 from qfront.power import power, seed_rule
 
 EDGE_TOL, EDGE_FLAG = 0.05, 0.10
+T_GAIN_FLAG = 0.5        # points of validation BA gained between trial T/2 and T (section 11) [decision]
 
 
 def load_results(name) -> pd.DataFrame:
@@ -82,6 +85,28 @@ def edge_shares(df: pd.DataFrame, tuning: dict) -> pd.DataFrame:
             rows.append({"encoding": enc, "model": model, "param": k, "n": len(vals),
                          "share_at_edge": round(share, 3), "low_edge": round(float(np.mean(pos <= EDGE_TOL)), 3),
                          "flag": share > EDGE_FLAG})
+    return pd.DataFrame(rows)
+
+
+def trial_gains(name) -> pd.DataFrame:
+    """Per model family: median gain in best-so-far validation BA (points) between trial T/2 and trial T."""
+    files = sorted((root(name) / "results").glob("*/trials/R*.parquet"))
+    if not files:
+        return pd.DataFrame()
+    t = pd.concat([pd.read_parquet(p) for p in files], ignore_index=True)
+    t["encoding"] = t.get("encoding", pd.Series(index=t.index, dtype=object))
+    t["family"] = np.where(t.side == "quantum", t.model + "/" + t.encoding.fillna(""), t.model)
+    keys = ["dataset", "seed", "dr", "R", "side", "model", "encoding"]
+    rows = []
+    for (fam,), g in t.groupby(["family"]):
+        gains = []
+        for _, run in g.groupby(keys, dropna=False):
+            run = run.sort_values("trial")
+            T = int(run.trial.max()) + 1
+            best = run.val_ba.cummax().to_numpy()
+            gains.append(100 * (best[-1] - best[T // 2 - 1]) if T >= 2 else 0.0)
+        rows.append({"family": fam, "runs": len(gains), "median_gain_pt": round(float(np.median(gains)), 3),
+                     "flag": float(np.median(gains)) > T_GAIN_FLAG})
     return pd.DataFrame(rows)
 
 
@@ -179,6 +204,16 @@ def report(name, cpus=8, k_core=26, n_primary=5, n_dr=6, extra=10) -> str:
         out.append("- **widen these ranges before the freeze:** " + ", ".join(
             f"{a.encoding}/{a.model} {a.param}" for a in flagged.itertuples()) if len(flagged)
                    else f"- no parameter above {EDGE_FLAG:.0%} at an edge")
+    out.append("")
+
+    g = trial_gains(name)
+    out += ["## 2b. Tuning budget T", ""]
+    if g.empty:
+        out.append("- no trial records")
+    else:
+        out += ["```", g.to_string(index=False), "```", ""]
+        out.append(f"- **double T for every model:** " + ", ".join(g[g.flag].family) if g.flag.any()
+                   else f"- T is sufficient: no family gains more than {T_GAIN_FLAG} pt between trial T/2 and T")
     out.append("")
 
     t = timing(name)

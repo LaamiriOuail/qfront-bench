@@ -127,3 +127,18 @@ def test_full_task_estimate_scales_slice(tmp_path):
     e = pilot.full_task_estimate(tmp_path, cfg).iloc[0]
     # once 1; R=2: 1 + E1,E2,E3 at 1 + E2p,E5 at 10 = 24; R=4 and 8 use R=8: 2 x (4 + 3x4 + 2x40) = 192; R=16 -> 96
     assert e.measured_s == 1 + 12 + 48 and e.full_task_estimate_s == 1 + 24 + 192 + 96
+
+
+def test_trial_gains_flags_unfinished_tuning(tmp_path, monkeypatch):
+    monkeypatch.setenv("QFRONT_CAMPAIGNS", str(tmp_path / "c"))
+    d = tmp_path / "c" / "p" / "results" / "a__s1__pca" / "trials"
+    d.mkdir(parents=True)
+    rows = []
+    for t in range(20):
+        base = dict(dataset="a", seed=1, dr="pca", R=2, trial=t)
+        rows.append({**base, "side": "classical", "model": "rbf_svm", "encoding": None, "val_ba": 0.70})
+        rows.append({**base, "side": "quantum", "model": "fqk", "encoding": "E5", "val_ba": 0.60 + 0.002 * t})
+    pd.DataFrame(rows).to_parquet(d / "R2.parquet")
+    g = pilot.trial_gains("p").set_index("family")
+    assert not g.loc["rbf_svm", "flag"] and g.loc["fqk/E5", "flag"]          # 2 pt gained after trial 10
+    assert abs(g.loc["fqk/E5", "median_gain_pt"] - 2.0) < 1e-6
