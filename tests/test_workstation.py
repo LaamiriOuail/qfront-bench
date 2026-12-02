@@ -35,12 +35,3 @@ def test_workstation_tasks_are_primary_datasets_times_core_seeds():
 def test_explicit_seeds_override_the_profile():
     t = _tasks(["--config", "workstation.yaml", "--seeds", "1-2", "--dr", "pca"])
     assert len(t) == 5 * 2
-
-
-def test_run_local_skips_finished_tasks(tmp_path, capsys):
-    pd.DataFrame([("hidden-manifold-m4-D256", 1, "pca")], columns=["dataset", "seed", "dr"]).to_csv(
-        tmp_path / "tasks.csv", index_label="task")
-    (tmp_path / "out").mkdir()
-    (tmp_path / "out" / "hidden-manifold-m4-D256__s1__pca.parquet").write_bytes(b"")
-    cli.run_local([str(tmp_path / "tasks.csv"), "--out", str(tmp_path / "out"), "--jobs", "1"])
-    assert "exists, skipping" in capsys.readouterr().out

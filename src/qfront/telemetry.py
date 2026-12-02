@@ -8,7 +8,8 @@ Telemetry(task_dir) collects three things for one task attempt:
     (user + system, all threads), CPU efficiency = CPU time / (wall x allocated CPUs), RSS at start and end, the
     peak RSS reached during the step, and the thread count;
   * timeline: RSS, CPU % and threads sampled every `interval` seconds by a background thread, for the whole attempt.
-It writes hardware_<attempt>.json, steps_<attempt>.parquet and timeline_<attempt>.parquet into <task>/telemetry/
+It writes hardware_<attempt>.json, steps_<attempt>.parquet, timeline_<attempt>.parquet and, at the end,
+thread_pools_<attempt>.json into <task>/telemetry/
 (a subfolder, so the result readers' R*.parquet pattern never sees them). Attempts are numbered 1, 2, ... per task
 folder. Steps and timeline are flushed after every R and every `flush_every` seconds, so an attempt stopped by the
 wall-time limit keeps its record. CPU time and memory include child processes (e.g. joblib workers).
@@ -112,6 +113,16 @@ def cgroup_memory_limit_gb():
     return None
 
 
+def _thread_pools() -> list:
+    try:
+        from threadpoolctl import threadpool_info
+
+        return [{"api": p.get("user_api"), "lib": p.get("internal_api"), "threads": p.get("num_threads")}
+                for p in threadpool_info()]
+    except Exception:
+        return []
+
+
 def hardware_info() -> dict:
     cpu_model = None
     info = _read("/proc/cpuinfo") or ""
@@ -126,14 +137,7 @@ def hardware_info() -> dict:
     slurm = {k: os.environ.get(k) for k in (
         "SLURM_JOB_ID", "SLURM_ARRAY_JOB_ID", "SLURM_ARRAY_TASK_ID", "SLURM_JOB_PARTITION", "SLURM_JOB_NODELIST",
         "SLURMD_NODENAME", "SLURM_CPUS_PER_TASK", "SLURM_MEM_PER_NODE", "SLURM_MEM_PER_CPU", "SLURM_JOB_ACCOUNT")}
-    pools = []
-    try:
-        from threadpoolctl import threadpool_info
-
-        pools = [{"api": p.get("user_api"), "lib": p.get("internal_api"), "threads": p.get("num_threads")}
-                 for p in threadpool_info()]
-    except Exception:
-        pass
+    pools = _thread_pools()
     return {
         "host": socket.gethostname(), "platform": platform.platform(), "python": platform.python_version(),
         "cpu_model": cpu_model, "logical_cpus": os.cpu_count(), "allocated_cpus": allocated_cpus(),
@@ -272,3 +276,5 @@ class Telemetry:
         self._stop.set()
         self._sampler.join(timeout=2 * self.interval)
         self.flush()
+        if self.dir:            # the pools of every library the task loaded (the hardware file predates most of them)
+            (self.dir / f"thread_pools_{self.attempt}.json").write_text(json.dumps(_thread_pools(), indent=1))

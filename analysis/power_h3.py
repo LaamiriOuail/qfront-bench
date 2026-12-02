@@ -7,7 +7,8 @@ Model of the paired gap Delta = Q - C* (percentage points of balanced accuracy) 
     a ~ N(0, sigma_dataset)   between-dataset spread of the gap
     b ~ N(0, sigma_seed)      seed-to-seed spread within a dataset
     e ~ N(0, sigma_cell)      cell-to-cell spread within a (dataset, seed)
-Decision: the 90 % t-interval of the mean over datasets (df = k - 1) lies inside (-delta, +delta).
+Decision: the 90 % t-interval of the mean over datasets (df = k - 1) lies inside (-delta, +delta) (equivalence), and,
+for protocol v0.12 (decision D3), the one-sided test "mean Delta < +delta" at the strictest Holm level 0.05/3.
 
 Planning values (replace with pilot estimates):
     sigma_seed = sigma_cell = 3 pp, from the fold SDs of 1.30-5.08 pp in Mancilla & Pere 2022 (LR051, Table 3).
@@ -34,7 +35,10 @@ def main():
             print(f"\nsigma_dataset={s_dataset} pp, delta={delta} pp  (rows: datasets k; cols: seeds 5, 10, 20)")
             for k in (4, 8, 16, 24, 32, 40):
                 vals = [power(k, n, delta, s_dataset, args.sigma_seed, args.sigma_cell, rng=rng) for n in (5, 10, 20)]
-                print(f"  k={k:>2}: " + "  ".join(f"{v:.2f}" for v in vals))
+                one = [power(k, n, delta, s_dataset, args.sigma_seed, args.sigma_cell, rng=rng, alpha=0.05 / 3,
+                             rule="noninferiority") for n in (5, 10, 20)]
+                print(f"  k={k:>2}: equivalence " + "  ".join(f"{v:.2f}" for v in vals)
+                      + "   | mean < +delta " + "  ".join(f"{v:.2f}" for v in one))
 
 
 if __name__ == "__main__":

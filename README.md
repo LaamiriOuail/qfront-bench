@@ -10,19 +10,19 @@ quantum states. Published studies vary one or two of these stages at a time and 
 on the same reduced features, so it is not known which stage drives performance, or whether the quantum stage adds
 anything once the front end is strong. This repository implements the benchmark that answers those questions.
 
-> Status: protocol v0.9, design decisions confirmed. Phase I (noiseless) is implemented and tested; the pilot on the
-> HPC is next. No results yet.
+> Status: protocol v0.13 (NCA iteration cap). The design is confirmed; the statistical rules D1–D9 added on 2026-12-01 are proposed. The
+> Phase I core and its analysis are implemented and tested; the pilot is next. No results yet.
 
 ## Research questions and hypotheses
 
 | | Hypothesis | Decision rule, fixed before any data |
 |---|---|---|
-| **H1** | The DR method explains more of the variance in balanced accuracy than the encoding | two-stage bootstrap 95 % CI of ω²(DR) − ω²(Enc) lies above 0 |
-| **H3** | The quantum stage adds nothing over a tuned classical model on the same reduced features | 90 % CI of the mean gap Δ̄ = Q − C\* lies within ±1 point, or below −1 point |
-| **H4** | The best DR family changes with the target dimension R | ω²(DR × R) ≥ 0.01 and the top DR arm changes between two R levels on ≥ 2 datasets |
+| **H1** | The DR method explains more of the variance in balanced accuracy than the encoding | ω²(DR) − ω²(Enc) > 0, one-sided jackknife test over datasets |
+| **H3** | The quantum stage adds nothing over a tuned classical model on the same reduced features | mean gap Δ̄ = Q − C\* below +1 point (one-sided t-test over datasets); the 90 % interval then says "equivalent" or "classical better" |
+| **H4** | The best DR family changes with the target dimension R | F test of DR × R against dataset × DR × R (Greenhouse–Geisser), ω²(DR × R) ≥ 0.01, and clear changes of the top arm on ≥ 2 datasets |
 | **H7** | (Phase II) The quantum–classical gap does not grow with noise or fewer shots | one-sided slope test on the noisy slice |
 
-H1, H3 and H4 are Holm-adjusted at α = 0.05; H7 is tested on its own. H3 is an equivalence test, because "no gain"
+H1, H3 and H4 are Holm-adjusted at α = 0.05; H7 is tested on its own. H3 tests against a margin because "no gain"
 cannot be shown by a non-significant difference.
 
 ## Design
@@ -34,15 +34,15 @@ subsample only; the test set is scored once.
 |---|---|---|
 | L0 Data | 26 datasets; identical rows kept together in one partition; stratified validation and test (20 % each, at most 2 000 rows); training subsample of 1 000 rows | `qfront.data` |
 | L1 Preprocess | median imputation, one-hot encoding, standardisation of numeric features | `qfront.preprocess` |
-| L2 DR | PCA · kernel PCA · FastICA · NCA · UMAP · autoencoder, to R ∈ {2, 4, 8, 16} | `qfront.dr` |
+| L2 DR | PCA · kernel PCA · FastICA · NCA · UMAP · autoencoder · random projection · mutual-information selection, to R ∈ {2, 4, 8, 16} | `qfront.dr` |
 | L3 Scale | min-max to [−1, 1]; the bandwidth s rescales inputs inside the encoding | `qfront.preprocess` |
-| L4 Encode | E1 angle · E2 dense-angle · E2′ entangled dense-angle · E3 padded amplitude · E5 IQP/ZZ | `qfront.encodings` |
+| L4 Encode | E1 angle · E2 dense-angle · E2′ entangled dense-angle · E3 padded amplitude · E5 IQP/ZZ · E6 re-uploading | `qfront.encodings` |
 | L5 Kernel | fidelity kernel (FQK) and projected kernel (PQK); classical comparators | `qfront.kernels` |
 | L6 Classify | SVM on precomputed kernels; linear SVM, RBF-SVM, gradient-boosted trees on the same features; equal random-search budgets | `qfront.models` |
 | L7 Evaluate | balanced accuracy (primary), F1, ROC-AUC, MCC; kernel diagnostics | `qfront.metrics` |
 
 The core is a complete, balanced factorial, so the variance decomposition is unique:
-**6 DR × 4 R × 5 encodings × 2 kernels = 240 quantum cells**, plus 72 classical cells, per dataset and seed.
+**8 DR × 4 R × 6 encodings × 2 kernels = 384 quantum cells**, plus 96 classical cells, per dataset and seed.
 
 **Encodings.** With x ∈ [−1, 1]ᴿ and bandwidth s:
 
@@ -53,8 +53,9 @@ The core is a complete, balanced factorial, so the variance decomposition is uni
 | E2′ | E2 layer → CNOT ring → E2 layer | R/2 | simulated |
 | E3 | (s x, κ, …, κ)/norm, κ = 2⁻ⁿ [11] | log₂R + 1 | closed form, O(R) |
 | E5 | [D(sx) H⊗ⁿ]², D(y) = exp(−i[Σ yᵢZᵢ + Σ (π − yᵢ)(π − yⱼ) ZᵢZⱼ]), linear chain [3] | R | simulated |
+| E6 | [⊗ᵢ RY(2s xᵢ) → CNOT ring]³ (angle re-uploading, LR035, LR038) | R | simulated |
 
-E1, E2 and E3 give kernels that are classical by construction; only E2′ and E5 can carry a quantum signal. Their
+E1, E2 and E3 give kernels that are classical by construction; only E2′, E5 and E6 can carry a quantum signal. Their
 comparators include a tuned RBF kernel, a degree-2 polynomial kernel [8] and the circuit-derived Gaussian
 "twin" exp(−s² uᵀGu) of [21].
 
@@ -92,15 +93,16 @@ scripts/make_lock.sh                                  # in the production enviro
   column, where the reduction is fitted) as a pre-registered grid of 8 variants over 5 subsamples. It passes if at
   least one variant lands within 2 SD of all six reported targets (QSVC 49.93 % with PCA and 64.6 % with LDA, plus four
   classical models on the same features). All variants are reported.
-- `init --pilot` creates the protocol's pilot slice: credit card and Bioresponse, seeds 1-3, PCA / NCA / UMAP,
-  R in {2, 8, 16}, E1 and E5, FQK and PQK, and all classical models (54 tasks). The slice is written into the
+- `init --pilot` creates the protocol's pilot slice: credit card and Bioresponse, seeds 101-108 (no core run uses
+  them), PCA / NCA / UMAP, R in {2, 8, 16}, E1, E5 and E6, FQK and PQK, and all classical models (48 tasks, 40 trials). The slice is written into the
   campaign's config snapshot. `--R`, `--encodings` and `--quantum-models` restrict any campaign the same way, within
   the protocol's factors.
 - `qfront-pilot-report` measures the seed-to-seed spread of the quantum-classical gap and applies the pre-registered
-  rule (10, 20 or 30 seeds), flags tuned values at the edge of their range, and recommends the Slurm time and memory
-  from the measured tasks, with the Phase I core-hours. For a slice it extrapolates each task to the full factors
-  (missing R values take the cost of the next larger measured R; E2 and E3 take E1's cost, E2' takes E5's), which
-  overestimates on purpose; DR arms outside the slice are flagged as not covered. It writes `campaigns/pilot/pilot_report.md`.
+  rule to its 80 % upper bound (10, 20 or 30 seeds), flags tuned values at the edge of their range, tests whether 20
+  trials are enough, lists failed cells and lost metrics, and recommends the Slurm time and memory from the measured
+  tasks, with the Phase I core-hours. For a slice it extrapolates each task to the full factors (missing R values take
+  the cost of the next larger measured R; E2 and E3 take E1's cost, E2' takes E5's), which overestimates on purpose; DR
+  arms outside the slice are flagged as not covered. It writes `campaigns/pilot/pilot_report.md`.
 - `scripts/make_lock.sh` writes the exact package versions to `requirements-lock.txt`; commit it at the freeze.
   Every campaign also records `pip freeze` in `config_snapshot/environment.txt`.
 
@@ -110,12 +112,13 @@ The campaign tool handles job creation, progress tracking and continuation acros
 24 h limit on Toubkal).
 
 ```bash
-qfront-campaign init phase1 --seeds 1-10 --primary-extra-seeds 11-20   # 1 860 tasks + config snapshot + git commit
+qfront-campaign init phase1 --seeds 1-10 --primary-extra-seeds 11-20   # 2 480 tasks + config snapshot + git commit
 #   edit campaigns/phase1/campaign.yaml once: partition, account, setup lines (module load, venv)
 qfront-campaign prefetch phase1        # on a login node: download all datasets into QFRONT_DATA_HOME
 qfront-campaign submit phase1          # submit unfinished tasks + a follow-up job that resubmits what is left
 qfront-campaign status phase1          # progress, timings, memory, estimate of time left, Slurm queue
 qfront-campaign status phase1 --failures   # failed cells and tasks that used all their attempts
+qfront-campaign retry phase1           # set aside every R with a failed cell, so the next submit recomputes it
 qfront-campaign resources phase1 --sacct   # time, CPU and memory per pipeline step; Slurm accounting per job
 ```
 
@@ -129,38 +132,62 @@ How it continues by itself:
 - Each task has at most `max_attempts` submissions (default 4); the chain stops when every task is done or has used
   its attempts. A lock prevents two submissions at once.
 
-For a single task outside Slurm: `qfront-make-tasks --seeds 1 > tasks.csv && qfront-run-task tasks.csv 0`.
+For a single task outside the campaign tool: `qfront-make-tasks --seeds 1 > tasks.csv && qfront-run-task tasks.csv 0`
+(used by `slurm/phase1_array.sbatch`; it writes the same task folder and resumes per R).
 
-## Running on an ordinary machine (workstation tier W)
-
-The full design needs an HPC allocation (protocol § 10), almost entirely because of the 16-qubit statevector kernels.
-Tier W (protocol § 10.1, `configs/workstation.yaml`) keeps every method, split, tuning rule and metric of the core
-and drops what does not fit one machine: R stops at 8 (at most 8 qubits), and it runs the 5 primary datasets × the
-10 core seeds. A W cell is computed exactly like a core cell, and each row carries `tier = W`.
+## Analysis
 
 ```bash
-qfront-make-tasks --config workstation.yaml > tasks_w.csv        # 5 datasets x 10 seeds x DR arms
-qfront-run-local tasks_w.csv --config workstation.yaml --jobs 3 --out results_w/
+qfront-analyse campaigns/phase1 --n-core 10        # writes campaigns/phase1/analysis/
 ```
 
-`--jobs` is the number of worker processes, each with one BLAS thread; use the number of physical cores minus one.
-Finished tasks are skipped on restart; an interrupted task restarts from its beginning. The runner writes one parquet
-file per task, but no per-trial records, reduced features or `DONE.json`, so `qfront-campaign` and
-`qfront-pilot-report` do not read its output. W supports descriptive rankings, Pareto
-fronts and critical-difference diagrams on the primary datasets (protocol § 7.6), not the confirmatory H1–H3 tests.
+It first checks the results against the design (every cell present, failures, one configuration, commit and software
+version, identical features per cell). The three tests are labelled **confirmatory only for the complete core**; for
+anything else every number is labelled exploratory and the reasons are listed.
+
+| Output | Content |
+|---|---|
+| `report.md` | design check, H1 / H3 / H4 with Holm adjustment, sensitivities, a stage-by-stage summary, secondary analyses |
+| `findings.csv` | one claim per line: estimate, interval, test, p, status (confirmatory, sensitivity, secondary, exploratory), conditions |
+| `stages.csv` | every metric of stages L0–L7 by factor level: mean over datasets with 95 % interval, spread between datasets and between seeds |
+| `gaps.csv`, `per_cell_gaps.csv`, `mcnemar.csv` | the quantum-classical gap by condition, per cell over seeds, per seed on the shared test set |
+| `h1_*.csv`, `h3_sensitivities.csv`, `h4_rank_changes.csv` | the detail of each test and its pre-registered variations |
+| `rankings.csv`, `pareto.csv`, `stage_to_outcome.csv`, `stability.csv` | Friedman / Nemenyi ranks, accuracy-cost fronts, stage metrics against outcome, Kendall τ between seeds |
+| `completeness/` | missing, failed, duplicated and unexpected cells, lost metrics |
+
+`python analysis/calibrate.py h1` and `... h4` reproduce the simulations behind the choice of the H1 and H4 rules.
+
+## Running without Slurm (laptop, rented CPU or GPU)
+
+```bash
+qfront-campaign init smoke --config workstation.yaml --seeds 1     # tier W, a smoke test (protocol § 10.2)
+qfront-campaign prefetch smoke
+qfront-run-local smoke --jobs 3                                    # NumPy; add --device cuda on a GPU machine
+```
+
+`qfront-run-local` runs the unfinished tasks of a campaign in worker processes and writes the same files as the Slurm
+jobs. Stop it at any time: each task resumes at its first unfinished R. `--threads` sets the BLAS threads per worker.
+
+Before paying for a production run on a rented GPU (protocol § 10.1):
+
+```bash
+pytest -q tests/test_v011.py -k torch                              # GPU and NumPy kernels agree to 1e-10
+python scripts/bench_cloud.py --device cuda --price-gpu 1.79 --full-task
+```
 
 ### What each result row holds
 
 | Family | Columns |
 |---|---|
-| Identification | dataset, seed, dr, R, side (classical / quantum / surrogate), model, encoding, params, status |
-| Predictive (test) | test_balanced_accuracy (primary), test_macro_f1, test_roc_auc, test_mcc, val_ba |
-| Classical preservation (test partition) | trustworthiness, continuity, knn_overlap (Label-T&C is computed afterwards from the saved features) |
-| Quantum preservation | cka_vs_rbf, kta, eff_rank, var_offdiag |
-| Mechanistic | g_vs_rbf, frobenius_vs_rbf, eta_max, rbf_at_s_var_offdiag, rbf_at_s_eta_max, shots_needed |
-| Circuit resources | n_qubits, two_qubit_gates, logical_depth |
-| Compute resources | step_wall_s, step_cpu_s, step_cpu_efficiency, step_peak_rss_gb (of the step that produced the row); dr_seconds, dr_cpu_s, dr_peak_rss_gb, dr_transform_s, preservation_s, identity_check_s, diagnostics_s, simulation_seconds (kernel construction only), seconds (model fitting only), peak_rss_gb (process maximum), allocated_cpus, host |
-| Provenance | feature_sha256, identity_check_maxdev, duplicate_rows, conflicting_label_groups, software versions |
+| Identification | dataset, seed, dr, R, side (classical / quantum / surrogate), model, encoding, params, status (one row per cell, also when it fails), diag_error (a lost metric) |
+| L0, L1 data | openml_data_id, data_source, data_sha256, preprocessed_sha256, n_train, n_val, n_test, class shares, duplicate_rows, conflicting_label_groups, missing_share, column counts |
+| L2 DR | trustworthiness, continuity, knn_overlap, qnx_auc, lcmc_auc, label_t, label_c, recon_error, retained_variance, dr_info and dr_* (iterations, convergence, epochs, hold-out loss), dr_warnings |
+| L3, L4 | out_of_range_val / _test, n_qubits, two_qubit_gates, logical_depth, encoding_layers, phase_convention, classical_by_construction, expressibility, expressibility_uniform, entangling, identity_check_maxdev |
+| L5 kernel | var_offdiag, eff_rank, kta, eta_max, negative_eigen_mass (quantum, RBF, polynomial, twin); shots_needed, cka_vs_rbf, g_vs_rbf (four ridges), frobenius_vs_rbf, rbf_/poly2_at_s_*, twin_cka_vs_fqk, twin_frobenius_vs_fqk |
+| L6 tuning | n_tied_trials, n_support, n_iter |
+| L7 outcome | test_balanced_accuracy (primary), test_/val_/train_ macro_f1, roc_auc, mcc, balanced_accuracy; val_ba |
+| Compute | step_* (of the step that produced the row; step_shared_by rows share it), dr_seconds, dr_cpu_s, preservation_s, identity_check_s, diagnostics_s, simulation_seconds (= shared / models + final), seconds (model fitting), peak_rss_gb and gpu_peak_gb (of this task and R), allocated_cpus, host, device |
+| Provenance | feature_sha256, config_sha256, git_commit, git_dirty, protocol_version, software versions |
 
 ### Resource telemetry
 
@@ -172,10 +199,15 @@ include child processes. Attempts are numbered 1, 2, ... per task. Each task fol
 
 | File | Content |
 |---|---|
-| `telemetry/hardware_<attempt>.json` | host, CPU model, logical and allocated CPUs, RAM, cgroup memory limit, Slurm job / array / node / partition / CPUs / memory, BLAS and OpenMP thread pools |
+| `telemetry/hardware_<attempt>.json` | host, CPU model, logical and allocated CPUs, RAM, cgroup memory limit, Slurm job / array / node / partition / CPUs / memory, BLAS and OpenMP thread pools at the start |
+| `telemetry/thread_pools_<attempt>.json` | thread counts of every maths library the task loaded |
 | `telemetry/steps_<attempt>.parquet` | one record per step (above), with dataset, seed, DR, R, encoding, model |
 | `telemetry/timeline_<attempt>.parquet` | memory, CPU % and thread count every 5 s for the whole attempt; flushed every 5 min, so an attempt killed at the wall-time limit keeps it |
-| `trials/R<R>.parquet` | every tuning trial: hyperparameters, validation BA, fitting time, kernel-construction time |
+| `trials/R<R>.parquet` | every tuning trial: hyperparameters, training and validation BA, support vectors, iterations, kernel variance and largest eigenvalue, times (in the pilot, also test BA) |
+| `R<R>_features.npz` | split indices, labels, reduced features, scaler bounds |
+| `R<R>_predictions.npz` | training, validation and test predictions and scores of every tuned model |
+| `R<R>_diagnostics.npz` | Q_NX curve, fidelity histograms, kernel spectra, what the DR arm reports (selected columns, spectrum) |
+| `R<R>_kernels.npz` | tuned train and test kernels (primary datasets, seed 1 only) |
 | `DONE.json` | the task summary: rows, failures, hardware, time per step, CPU time and efficiency, and **totals over all attempts** (a task resumed after the 24 h limit counts every attempt) |
 
 `qfront-campaign resources NAME` aggregates them (time share, median and maximum per step; quantum tuning time and
@@ -203,8 +235,9 @@ at N_train = 1 000.
 ```
 configs/      phase1.yaml (factors, splits, seed rule, tuning), datasets.csv, dr_arms.yaml, hidden_manifold.yaml
 src/qfront/   data/ · preprocess.py · dr/ · encodings/ · kernels/ · models.py · metrics/ · pipeline.py · cli.py
+              campaign.py · pilot.py · selection.py · power.py · analysis/ (the tests, stage and findings reports)
 slurm/        array job for Phase I
-analysis/     power_h3.py (power of the H3 equivalence test)
+analysis/     power_h3.py (power of the H3 test), calibrate.py (false-positive rates of H1 and H4)
 tests/        identity checks, split and leakage checks, end-to-end smoke test
 docs/         the study protocol and the protocol paper
 ```
@@ -216,10 +249,11 @@ the protocol in `docs/`.
 ## Roadmap
 
 - [x] Phase I core: layers L0–L7, tests
-- [ ] Pilot: replication of [5], timings, seed spread for the pre-registered seed rule
+- [x] Analysis: variance decomposition (H1), margin test (H3), DR × R (H4), stage and findings reports
+- [ ] Supervisor: decisions 7 and D1–D9
+- [ ] Pilot: replication of [5], timings, seed spread; first runs of the UMAP arm, the credit-card loader and the GPU
 - [ ] Extra seeds on primary datasets; learning curve; R ∈ {32, 64} block; secondary blocks
 - [ ] Attribution audit for any apparent quantum gain
-- [ ] Analysis: variance decomposition (H1), equivalence test (H3), DR × R (H4)
 - [ ] Phase II: noisy simulation (H7)
 
 ## References

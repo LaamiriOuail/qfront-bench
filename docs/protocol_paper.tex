@@ -20,7 +20,7 @@
 \large A Pre-Registered Protocol for a Variance-Decomposition Benchmark of Dimensionality Reduction,
 Encoding and Quantum Kernels, from Noiseless to Noisy Simulation}
 \author{[Authors to be added]}
-\date{Protocol draft v0.11 \textperiodcentered{} 26 November 2026}
+\date{Protocol draft v0.13 \textperiodcentered{} 2 December 2026}
 
 \begin{document}
 \maketitle
@@ -36,7 +36,7 @@ cells on 26 datasets, with tuned classical models and classical surrogates train
 features. Every metric is assigned to a class and to the stage after which it is measured: stage-local metrics
 (structure preservation, expressivity, kernel geometry, resources, compute) explain results, and only the shared
 end-to-end outcome ranks pipelines, reported with its cost. Its primary analysis decomposes the variance of balanced accuracy across these factors (H1), tests whether
-the quantum stage is equivalent to or worse than a matched classical model within a margin of one point (H3), and
+the quantum stage gains less than one point over a matched classical model (H3), and
 tests whether the best DR family changes with $R$ (H4). Phase~I runs in exact, noiseless simulation; Phase~II
 repeats a pre-registered slice under finite shots, four noise channels and three device-calibrated noise models
 (H7). The study advances through seven gates; a pilot, whose every outcome is mapped to a decision by a rule
@@ -62,7 +62,7 @@ axes on synthetic data with at most 16 features and no matched baseline \cite{sh
 \begin{enumerate}
 \item a balanced factorial design whose variance decomposition is unique, so the share of performance due to each
 pipeline stage can be estimated without selection bias;
-\item a pre-registered equivalence test of the quantum stage against tuned classical models and surrogates on the
+\item a pre-registered margin test of the quantum stage against tuned classical models and surrogates on the
 same features, with an attribution audit for any apparent gain;
 \item a two-phase plan, noiseless then noisy, that isolates the effect of shots, noise channels and device
 calibration on the quantum--classical gap;
@@ -116,12 +116,12 @@ classical models trained on the same reduced features?
 \toprule
 & Hypothesis & Decision rule \\
 \midrule
-H1 & The DR method explains more variance than the encoding & two-stage bootstrap 95\% CI of
-$\omega^2_{\mathrm{DR}} - \omega^2_{\mathrm{Enc}}$ lies above 0 \\
-H3 & The quantum stage adds nothing over a matched classical model & 90\% CI of the mean gap $\bar\Delta$ lies inside
-$(-\delta, \delta)$ or below $-\delta$; $\delta = 1$ point \\
-H4 & The best DR family changes with $R$ & $\omega^2_{\mathrm{DR}\times R} \ge 0.01$ and the top DR arm differs
-between two $R$ levels on $\ge 2$ datasets \\
+H1 & The DR method explains more variance than the encoding & one-sided jackknife test over datasets of
+$\omega^2_{\mathrm{DR}} - \omega^2_{\mathrm{Enc}} \le 0$ \\
+H3 & The quantum stage adds nothing over a matched classical model & one-sided test of $\bar\Delta \ge \delta$
+rejected, $\delta = 1$ point; the 90\% CI then labels the result equivalent or classical better \\
+H4 & The best DR family changes with $R$ & the $\mathrm{DR}\times R$ test passes, $\omega^2_{\mathrm{DR}\times R}
+\ge 0.01$ and the top DR arm changes clearly between two $R$ levels on $\ge 2$ datasets \\
 H7 & (Phase II) The gap does not grow with noise & slope of $\Delta_{\mathrm{sim}}$ on $\log p$ $\le 0$ per
 channel; $\Delta_{\mathrm{sim}}(m{=}100) \le \Delta_{\mathrm{sim}}(m{=}10^4)$ \\
 \bottomrule
@@ -129,7 +129,7 @@ channel; $\Delta_{\mathrm{sim}}(m{=}100) \le \Delta_{\mathrm{sim}}(m{=}10^4)$ \\
 \end{table}
 H1, H3 and H4 form the Phase~I confirmatory family, Holm-adjusted at familywise $\alpha = 0.05$\dec. H7 is the only
 confirmatory test of Phase~II and is tested at $\alpha = 0.05$. H8 (readout error costs the most accuracy among
-noise channels \cite{gillani2026how}) is secondary. H3 is an equivalence test because ``adds nothing'' cannot be
+noise channels \cite{gillani2026how}) is secondary. H3 is a test against a margin because ``adds nothing'' cannot be
 shown by a non-significant difference.
 
 \section{Stages of the study}\label{sec:stages}
@@ -227,7 +227,8 @@ number of components used first \cite{huang2022comprehensive} (Sec.~\ref{sec:var
 the circuit \cite{florezablan2025similarity,tekeli2026zz}.
 \item[L4 Encoding and L5 kernel.] Six encodings and two kernels (Sec.~\ref{sec:enc}).
 \item[L6 Classifier.] Support vector machine with balanced class weights; $T = 20$ random-search trials per model on
-one validation split\dec (Table~\ref{tab:hp}), with the budget's sufficiency tested in the pilot (Table~\ref{tab:pilotrules}); equal tuning budgets for all models \cite{bowles2024better}. One
+one validation split\dec (Table~\ref{tab:hp}), with the budget's sufficiency tested in the pilot (Table~\ref{tab:pilotrules}); equal tuning budgets for all models \cite{bowles2024better}, each side with one fixed first trial ($s = \pi/4$; RBF $\gamma = (\pi/4)^2$)\dec;
+trials tied on validation are chosen at random, and the random draws depend on the dataset as well as the seed and cell. One
 validation split replaces inner cross-validation because each fold would refit the DR and rebuild every kernel; seeds
 supply the replication instead\dec.
 \item[L7 Evaluation.] Test balanced accuracy and the metric families of Sec.~\ref{sec:metrics}.
@@ -262,6 +263,11 @@ from being learned. Mutual-information feature selection keeps the $R$ preproces
 label, as feature selection is used in applied quantum pipelines \cite{vasques2023application,sheoran2025robust,jaeger2026quantum}; it is the only arm that selects original
 columns rather than projecting them\dec.
 
+\textbf{Iteration limits.} NCA runs for at most 500 iterations and FastICA for at most 1\,000\dec. At scikit-learn's
+default of 50, 51 of 120 NCA fits stopped before convergence in a check on training subsamples only; none needed more
+than 125. The limit was raised on 2 December 2026, before any pilot or confirmatory data. FastICA fits that do not
+converge are flagged and kept.
+
 \textbf{Autoencoder.} A deterministic undercomplete autoencoder \cite{odagiu2025learning}; encoder widths halve at
 each layer until $R$ \cite{kolle2023disentangling}; mirrored decoder; ReLU hidden layers
 \cite{kolle2023disentangling,shinde2025influence}; linear latent and output layers\dec; mean squared error; Adam,
@@ -282,7 +288,7 @@ PQK-SVM & $s$ as above; $\gamma \in 10^{[-3,1]}$; $C$ \\
 C0 linear SVM & $C$ \\
 C1 RBF-SVM & $\gamma \in 10^{[-4,2]}$, matched to the $s$ range through $\gamma \approx s^2$, since
 $\prod_i \cos^2(s\Delta_i) \approx e^{-s^2\|\Delta\|^2}$ for E1 at small $s$ \cite{florezablan2025similarity}; $C$ \\
-C2 gradient-boosted trees & learning rate, depth, iterations, $\ell_2$ regularisation; early stopping on validation \\
+C2 gradient-boosted trees & learning rate, depth, iterations, $\ell_2$ regularisation; early stopping inside the training subsample\dec \\
 Polynomial (degree 2) & scale, $C$ \cite{florezablan2025similarity} \\
 Gaussian twin & $C$; $s$ inherited from the tuned FQK it shadows; $G$ fixed by the circuit \cite{tekeli2026zz} \\
 \bottomrule
@@ -413,7 +419,7 @@ Encoding expressivity & L4 & expressibility and entangling capability on the dat
 Kernel geometry & L5 & centred kernel alignment \cite{kornblith2019similarity,ogunade2026matched}; kernel-target
 alignment with class-rescaled labels \cite{hubregtsen2022training}; effective rank; $\mathrm{Var}_D[K]$
 \cite{thanasilp2024exponential}; geometric difference $g(K_C\|K_Q)$ \cite{huang2021power}; Frobenius distance,
-$\eta_{\max}$ and bandwidth regime \cite{florezablan2025similarity}; shots to resolve the kernel,
+$\eta_{\max}$ and the other quantities that describe bandwidth regimes \cite{florezablan2025similarity}; shots to resolve the kernel,
 $\lceil 0.25/\mathrm{Var}_D[K]\rceil$\dec & own \\
 Quantum resources & L4--5 & qubits; logical and transpiled depth; two-qubit gates; SWAPs \cite{agliardi2025quantum} & own; cost axis \\
 Compute & all & per stage: wall time, CPU time, CPU efficiency, the stage's own peak memory; kernel construction
@@ -441,12 +447,12 @@ Noise (Phase II) & L5--7 & accuracy and gap vs.\ shots, channel strength and bac
 \node[st, right=of s6] (sa) {every stage};
 \node[own, below=of s2] (o2) {trustworthiness, continuity, $Q_{NX}$, LCMC, Label-T\&C, reconstruction error};
 \node[own, below=of s4] (o4) {expressibility, entangling capability, qubits, gates, depth};
-\node[own, below=of s5] (o5) {$\mathrm{Var}_D[K]$, $g$, CKA, KTA, $\eta_{\max}$, bandwidth regime, shots};
+\node[own, below=of s5] (o5) {$\mathrm{Var}_D[K]$, $g$, CKA, KTA, $\eta_{\max}$, Frobenius distance, shots};
 \node[own, below=of s6] (o6) {trial scores, budget curve};
 \node[own, below=of sa] (oa) {wall and CPU time, peak memory, core-hours};
 \foreach \a/\b in {s2/o2,s4/o4,s5/o5,s6/o6,sa/oa} \draw[arr] (\a) -- (\b);
 \node[sh, below=10mm of o5, text width=7.2cm] (sh) {\textbf{Shared outcome}: test balanced accuracy of each pipeline; gap $\Delta = Q - C^\ast$};
-\node[sh, below=6mm of sh, text width=10.5cm, fill=gray!10] (dec) {\textbf{Decides}: H1 (variance shares), H3 (equivalence), H4 ($\mathrm{DR}\times R$); critical-difference rankings; Pareto fronts against quantum resources and core-hours};
+\node[sh, below=6mm of sh, text width=10.5cm, fill=gray!10] (dec) {\textbf{Decides}: H1 (variance shares), H3 (margin test), H4 ($\mathrm{DR}\times R$); critical-difference rankings; Pareto fronts against quantum resources and core-hours};
 \foreach \o in {o2,o4,o5} \draw[darr] (\o.south) -- (sh.north -| \o.south);
 \draw[darr] (o6.south) -- ++(0,-4mm) -| ([xshift=25mm]sh.north);
 \node[font=\scriptsize\itshape, left=1mm of sh, text width=2.4cm, align=right] {explains (Sec.~\ref{sec:stats}, correlations)};
@@ -492,9 +498,9 @@ with $H$ the centring matrix. Compute is reported per stage so that the classica
 uses the same hardware record.
 
 \section{Pilot}\label{sec:pilot}
-The pilot (gate G2) runs on the cluster that will run Phase~I, on the credit-card data and Bioresponse with three
-seeds. It has three parts and fixes the remaining values by the rules of Table~\ref{tab:pilotrules}. Pilot data are
-not reused in any analysis.
+The pilot (gate G2) runs on the cluster that will run Phase~I, on the credit-card data and Bioresponse with eight
+seeds (101--108), which no Phase~I run uses. It has three parts and fixes the remaining values by the rules of
+Table~\ref{tab:pilotrules}. Pilot data are not reused in any analysis.
 
 \subsection{Replication of Mancilla and Pere}
 The replication anchors the pipeline to the study whose LDA result motivated the DR question
@@ -533,7 +539,7 @@ re-run with balanced class weights, since two of them predicted only the majorit
 \subsection{Identity checks and core slice}
 The closed-form kernels of E1, E2 and E3 are checked against simulation in every cell, and the Gaussian-twin metric of
 E5 against its one-layer closed form. The core slice crosses PCA, NCA and UMAP with $R \in \{2, 8, 16\}$, the encodings E1, E5 and E6, and both
-kernels, plus C0--C2, on two datasets and three seeds (54 tasks). Because the slice omits $R = 4$, three encodings and five DR arms, its costs are
+kernels, plus C0--C2, on two datasets and eight seeds (48 tasks). Because the slice omits $R = 4$, three encodings and five DR arms, its costs are
 extrapolated to a full task conservatively\dec: a missing $R$ takes the cost of the next larger measured $R$; E2 and E3
 take the cost of E1 (closed forms), and E2$'$ that of E5 (simulated, on fewer qubits). The fit time of kernel PCA,
 FastICA, the autoencoder, random projection and feature selection is measured separately, on one seed of Bioresponse
@@ -548,13 +554,13 @@ at $R = 16$.
 \toprule
 Value & Rule \\
 \midrule
-Core seed count $n_{\mathrm{core}}$ & seed-level SD of $\Delta$ pooled over the two datasets: $\le 4$ points $\to 10$;
-4--5.5 $\to 20$; $> 5.5 \to 30$ (Sec.~\ref{sec:stats}); power recomputed with the measured seed- and cell-level SDs \\
+Core seed count $n_{\mathrm{core}}$ & 80\% upper bound of the seed-level SD of $\Delta$ pooled over the two datasets: $\le 4$
+points $\to 10$; 4--5.5 $\to 20$; $> 5.5 \to 30$ (Sec.~\ref{sec:stats}); power recomputed with that bound \\
 Ranges of $s$, $C$, $\gamma$ & widened before the freeze if the tuned value lies within 5\% (log scale) of a range end
 in more than 10\% of cells\dec \\
 Trials $T = 20$ & the pilot runs $2T = 40$ trials and scores each on validation and test. The expected test balanced
 accuracy of the validation-best of $n$ random trials is computed exactly, by the unbiased subset estimator
-\cite{dodge2021expected}. $T$ is doubled for every model if, for any family that can define $Q$ or $C^\ast$, the gain
+\cite{dodge2021expected}, conditional on the fixed first trial where there is one. $T$ is doubled for every model if, for any family that can define $Q$ or $C^\ast$, the gain
 from $n = 20$ to $n = 40$ exceeds $\delta/4 = 0.25$ points\dec. The earlier median-gain rule cannot fire: the best
 of $T$ exchangeable trials lies in the first half with probability $1/2$ \\
 Training size $N_{\mathrm{train}} = 1000$ & kept if the extrapolated task cost fits the compute budget; tasks resume
@@ -605,25 +611,47 @@ before fitting\dec, and their mass is reported.
 
 \section{Statistical analysis plan}\label{sec:stats}
 \textbf{Seeds.} The pilot estimates the seed-level standard deviation of $\Delta$; the core seed count is the smallest
-of 10, 20 or 30 that gives power $\ge 0.8$ (10 if $\le 4$ points, 20 if 4--5.5, 30 above), a rule fixed now. The
+of 10, 20 or 30 that gives the H3 test power $\ge 0.8$ at the strictest Holm level (10 if the 80\% upper bound of that
+deviation is $\le 4$ points, 20 if 4--5.5, 30 above), a rule fixed now. At 26 datasets, 10 seeds, seed and cell SDs of
+3 points and a between-dataset SD of 1 point (2 points), the power of H3 is 0.92 (0.53) when the true gap is 0. The
 five primary datasets receive ten further seeds.
 
-\textbf{H1.} Linear model with the four factors and their interactions up to third order, dataset blocks and seeds
-nested in datasets; $\omega^2$ per term; two-stage bootstrap (datasets, then seeds), $B = 2000$; robustness on the
-logit scale, with functional ANOVA as used for quantum-kernel hyperparameters \cite{schnabel2025quantum}, on the
-simulated encodings alone, and on the six DR arms of v0.10 alone, so that the share of DR is not carried only by the
-null and selection arms. Kendall's $\tau$ between seeds measures how stable each factor's ranking is.
+\textbf{H1.} Linear model with the four factors and their interactions up to third order, dataset blocks, dataset
+interactions with each factor and with $\mathrm{DR}\times R$, and seeds nested in datasets. For a term $T$,
+$\omega^2_T = (SS_T - df_T\,MS_{\mathrm{err}})/(SS_{\mathrm{within}} + MS_{\mathrm{res}})$, where
+$SS_{\mathrm{within}}$ is the variation among pipelines within a dataset and seed, and $MS_{\mathrm{err}}$ is the mean
+square of dataset $\times T$ for the main effects and $\mathrm{DR}\times R$\dec. With the residual in its place, a factor
+with more levels gains share from dataset noise alone. The difference
+$\omega^2_{\mathrm{DR}} - \omega^2_{\mathrm{Enc}}$ is tested one-sidedly by the delete-one-dataset jackknife\dec. The
+rule was chosen by simulation before any data: at $\alpha = 0.05$ it rejected a true null hypothesis in at most 6.3\%
+of 4\,000 replicates per scenario (2.7\% at $\alpha = 0.0167$), against up to 13\% for a percentile two-stage bootstrap.
+Two bootstraps ($B = 2000$; datasets then seeds, and seeds only) give the reported intervals of every $\omega^2$.
+Robustness: the logit scale, functional ANOVA as used for quantum-kernel hyperparameters
+\cite{schnabel2025quantum}, the simulated encodings alone, the six DR arms of v0.10 alone, without random projection,
+and each dataset alone. Kendall's $\tau$ between seeds measures how stable each factor's ranking is.
 
 \textbf{H3.} For each dataset, seed, DR arm and $R$, the validation-best quantum option and the validation-best
-classical model are scored on test; $\Delta = Q - C^\ast$. The primary interval is the $t$-interval over the 26
-dataset means of $\Delta$, equal in this balanced design to the intercept interval of a mixed model with random
-dataset and seed effects. A secondary gap $\Delta_{\mathrm{sim}}$ restricts $Q$ to E2$'$, E5 and E6. A Bayesian signed-rank test with a region of practical equivalence of $\pm\delta$ \cite{benavoli2017time} is reported beside the TOST, which stays the decision. Any cell with mean
-$\Delta > \delta$ enters an attribution audit: a parameter-matched classical control, the tuned RBF and polynomial
-kernels, the Gaussian twin, and a regularisation sweep \cite{gillani2026how}. Fixing the test direction in advance
-avoids choosing it after seeing the gaps \cite{hashmi2026do}.
+classical model are scored on test, options tied on validation being averaged; $\Delta = Q - C^\ast$. The test is a
+one-sided $t$-test of $\bar\Delta \ge \delta$ over the 26 dataset means of $\Delta$. If it is rejected, the 90\% CI
+(the two one-sided tests) labels the result equivalent, classical better, or undetermined in direction; if not, a CI
+above $+\delta$ is a quantum gain and anything else is inconclusive. A secondary gap $\Delta_{\mathrm{sim}}$ restricts
+$Q$ to E2$'$, E5 and E6. A Bayesian signed-rank test with a region of practical equivalence of $\pm\delta$
+\cite{benavoli2017time} is reported beside it. Any cell with mean $\Delta > \delta$ enters an attribution audit: a
+parameter-matched classical control, the tuned RBF and polynomial kernels, the Gaussian twin, and a regularisation
+sweep \cite{gillani2026how}. Fixing the test direction in advance avoids choosing it after seeing the gaps
+\cite{hashmi2026do}. Sensitivity analyses repeat the test at $\delta = 0.5$ and 2, with the six software-defect
+datasets averaged into one family, on the cells where the classical validation score is at least 0.55\dec, since
+near-chance cells favour equivalence, and with failed cells scored at chance.
 
-\textbf{H4} uses the $\mathrm{DR}\times R$ term of the H1 model and best-arm curves per dataset. \textbf{H7} uses a
-one-sided mixed-model contrast on the Phase~II slice.
+\textbf{H4.} $F = MS_{\mathrm{DR}\times R}/MS_{\mathrm{dataset}\times\mathrm{DR}\times R}$ with the Greenhouse--Geisser
+correction. In simulations without an effect, the uncorrected test rejected in 14--19\% of cases at $\alpha = 0.05$
+when one DR arm was 4--10 times noisier across datasets than the rest; the corrected test in 4\%. Support also needs
+$\omega^2 \ge 0.01$ and, on at least two datasets, two $R$ levels at which two arms each beat the other beyond the
+seed-level 95\% interval. \textbf{H7} uses a one-sided mixed-model contrast on the Phase~II slice.
+
+\textbf{Failed cells} are rerun. Those still failing leave a complete-case primary analysis (H1 and H4 drop the
+dataset; H3 drops the cell) with chance-level imputation as a sensitivity analysis\dec. Results are called
+confirmatory only for the complete core with one configuration, code version and software environment.
 
 \textbf{Secondary analyses.} These are descriptive and not confirmatory. They report:
 (i) for each factor, Friedman tests on the per-dataset ranks of its levels, with Nemenyi critical-difference
@@ -640,8 +668,10 @@ Leakage is prevented by fitting L1--L3 on the training subsample only; DR fitted
 4.6--7.8 points in \cite{hassan2026hybrid}. The test set is scored once. Tuning budgets are equal, with the bandwidth
 tuned on both sides \cite{florezablan2025similarity}. Every cell, including failures, is released with its
 configuration, feature hashes, software versions and hardware record; deviations after the protocol is frozen
-are logged with their timing relative to any result. Each seed derives every random draw of a cell (split, subsample,
-DR randomness, tuning) from the seed and the cell's identity, so any cell can be recomputed alone with the same result.
+are logged with their timing relative to any result. Every random draw of a cell (split, subsample,
+DR randomness, tuning) is derived from the seed and the cell's identity, including the dataset, so any cell can be
+recomputed alone with the same result. Each metric is recorded at the stage that produces it, from data hashes to
+per-trial kernel statistics, so every stage can be analysed on its own.
 The replication (Sec.~\ref{sec:pilot}) anchors the pipeline to published numbers before any new result is produced.
 Random projection guards against reading a dimension effect as a DR effect. Own metrics never pick winners
 (Fig.~\ref{fig:metrics}), and a ``best'' front end is always stated with its circuit and compute cost.
@@ -667,24 +697,23 @@ Option & Core-hours & Consequence \\
 (a) top-up of the allocation & $\approx$ 60\,000--72\,000 & full design as specified \\
 (b) random projection, feature selection and E6 as a block on the five primary datasets & $\approx$ 27\,000 plus the block & core keeps six arms and five encodings; the additions are analysed descriptively (Sec.~\ref{sec:stats}) \\
 (c) fewer training rows or seeds & within 27\,000 & weakens the autoencoder arm and the seed rule of Sec.~\ref{sec:stats} \\
+(d) rented GPU (proposed) & 50--200 GPU-hours plus CPU & full design; to be confirmed by a benchmark \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\paragraph{Workstation tier W (decision 28, proposed).} Most researchers choosing a front end have no HPC
-allocation, and almost all of the cost above is the 16-qubit term. Tier W is a pre-registered subset that runs on one
-machine. It keeps every method, split, tuning rule, precision and metric of the core, so each W cell is computed
-exactly as the same core cell. It drops two things:
-\begin{itemize}[nosep]
-\item $R=16$: W runs $R\in\{2,4,8\}$, at most 8 qubits;
-\item datasets and seeds beyond the five primary datasets and ten core seeds.
-\end{itemize}
-On a shared laptop (4-core Ryzen~5 3500U, 13\,GB RAM, no GPU), one task at $R\le 8$ took 4.9--7.9~min and at most
-0.75\,GB (PCA, autoencoder and NCA on one hidden-manifold dataset). Three tasks run in parallel took 19~min, so the 300 tasks of W
-extrapolate to about 32~hours; we plan for two to four days, since the larger datasets have not been timed.
-W supports the descriptive analyses of Sec.~\ref{sec:stats} on the primary datasets, not the confirmatory tests of
-H1--H3. Once the core has run, the agreement of W's level rankings with the core's (Kendall $\tau$, top-3 overlap)
-is reported as the cost of working on one machine.
+\paragraph{Rented GPU (option d, proposed).} Counted from the design, the 16-qubit fidelity products at 20 seeds are
+about $306\times10^{15}$ floating-point operations (182\,400 builds). At an assumed 5\,TFLOP/s in double precision this
+is about 17~hours on one A100; state construction and transfers are extra and not yet measured, so we plan for 50--200
+GPU-hours. At the prices found on 30 November 2026 (\$1.19--1.79 per hour, and about \$0.051 per CPU core-hour for an assumed
+2\,000--5\,000 core-hours of other work) the core costs about \$160--620. A benchmark on the rented machine precedes any
+production run; above \$1\,000 for core and pilot, the option is dropped. The method is unchanged: the GPU code uses
+complex128 and must agree with the reference to $10^{-10}$. A laptop tier ($R\le8$, five datasets) serves only as a
+smoke test, since five datasets give the H3 test a power of about 0.18.
+
+\paragraph{Saved artefacts.} Each task stores its splits, reduced features, every tuning trial, training, validation
+and test predictions and scores, neighbourhood curves, fidelity histograms and kernel spectra, so that a stage metric added later needs no new
+run.
 
 Phase~II receives a separate allocation after Phase~I. The order of work follows the gates of
 Sec.~\ref{sec:stages}.

@@ -1,8 +1,9 @@
 """Command-line entry points.
 
 qfront-make-tasks --seeds 1-10 [--primary-extra-seeds 11-20] [--datasets ...] > tasks.csv     one row per (dataset, seed, DR arm): the Slurm array
-qfront-run-task tasks.csv INDEX --out results/                 runs row INDEX and writes results/<dataset>__s<seed>__<dr>.parquet
-qfront-run-local tasks.csv --jobs 3 --out results/             runs every row on this machine, no Slurm (protocol section 10.1)
+qfront-run-task tasks.csv INDEX --out results/                 runs row INDEX in results/<dataset>__s<seed>__<dr>/ (rows,
+                                                               artefacts, trials, telemetry; resumes per R) and writes
+                                                               results/<dataset>__s<seed>__<dr>.parquet
 
 --config selects the design profile: configs/phase1.yaml (default, the core) or configs/workstation.yaml (tier W,
 protocol section 10.1). A profile may inherit another one and override part of it.
@@ -51,7 +52,7 @@ def make_tasks(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--seeds", required=True, help="e.g. 1-10 or 1,2,3")
     p.add_argument("--datasets", nargs="*", help="default: all 26")
-    p.add_argument("--dr", nargs="*", help="default: all six arms")
+    p.add_argument("--dr", nargs="*", help="default: all eight arms")
     p.add_argument("--primary-extra-seeds", help="extra seeds for the primary datasets only (section 7.1), e.g. 11-20")
     p.add_argument("--config", help="design profile (default configs/phase1.yaml)")
     if argv is None:
@@ -92,49 +93,17 @@ def _config_arg(argv) -> str | None:
 
 
 def _run_one(dataset: str, seed: int, dr: str, out_dir, config=None) -> str:
-    from qfront.pipeline import run_task as _run
+    """The task runs in <out>/<task>/ with all its artefacts (resumable per R); <out>/<task>.parquet collects the
+    rows once it is complete."""
+    from qfront.campaign import execute
 
-    out = Path(out_dir) / f"{dataset}__s{seed}__{dr}.parquet"
+    d = Path(out_dir) / f"{dataset}__s{seed}__{dr}"
+    out = d.with_name(d.name + ".parquet")
     if out.exists():
         return f"exists, skipping: {out}"
-    X, y = dataset_registry()[dataset]()
-    df = _run(dataset, X, y, seed, dr, _cfg(config))
-    out.parent.mkdir(parents=True, exist_ok=True)
+    execute(d, dataset, seed, dr, _cfg(config))
+    df = pd.concat([pd.read_parquet(p) for p in sorted(d.glob("R*.parquet"))], ignore_index=True)
     tmp = out.with_suffix(".parquet.tmp")      # write then rename, so a killed task never leaves a 'done' file
     df.to_parquet(tmp)
     os.replace(tmp, out)
     return f"wrote {len(df)} rows -> {out}"
-
-
-def _local_worker(args):
-    os.environ.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1")
-    try:
-        from threadpoolctl import threadpool_limits
-        threadpool_limits(1)
-    except ImportError:
-        pass
-    try:
-        return _run_one(*args)
-    except Exception as e:                     # one failed task must not stop the others; it is rerun later
-        return f"FAILED {args[:3]}: {type(e).__name__}: {e}"
-
-
-def run_local(argv=None):
-    """Run every task of tasks.csv on this machine (protocol section 10.1): a process pool instead of a Slurm array.
-    Each worker uses one BLAS thread. Finished tasks are skipped on restart; an interrupted task starts again from its beginning."""
-    import multiprocessing as mp
-    from concurrent.futures import ProcessPoolExecutor, as_completed
-
-    p = argparse.ArgumentParser(description=run_local.__doc__)
-    p.add_argument("tasks")
-    p.add_argument("--out", default="results")
-    p.add_argument("--config", help="design profile (default configs/phase1.yaml)")
-    p.add_argument("--jobs", type=int, help="worker processes (default: workstation.jobs of the profile, else 1)")
-    a = p.parse_args(argv)
-    jobs = a.jobs or _cfg(a.config).get("workstation", {}).get("jobs", 1)
-    t = pd.read_csv(a.tasks, index_col="task")
-    work = [(r.dataset, int(r.seed), r.dr, a.out, a.config) for r in t.itertuples()]
-    ctx = mp.get_context("spawn")              # fork from a process with a threaded BLAS can deadlock
-    with ProcessPoolExecutor(max_workers=jobs, mp_context=ctx) as ex:
-        for i, f in enumerate(as_completed([ex.submit(_local_worker, w) for w in work]), 1):
-            print(f"[{i}/{len(work)}] {f.result()}", flush=True)

@@ -1,12 +1,12 @@
-# Phase I (noiseless) design. Source of truth: docs/protocol.md (v0.9).
+# Phase I (noiseless) design. Source of truth: docs/protocol.md (v0.13).
 # Every value names its protocol section; "decision" marks a protocol choice rather than a literature result.
 
-protocol_version: "0.9"
+protocol_version: "0.13"                   # v0.12 statistical rules are proposed (D1-D9), pending the supervisor
 
 factors:                                   # section 4.1: complete, balanced factorial
-  dr: [pca, kernel_pca, fastica, nca, umap, autoencoder]
+  dr: [pca, kernel_pca, fastica, nca, umap, autoencoder, random_projection, mutual_info]
   R: [2, 4, 8, 16]
-  encoding: [E1, E2, E2p, E3, E5]           # E2p = E2' (entangled dense-angle)
+  encoding: [E1, E2, E2p, E3, E5, E6]           # E2p = E2' (entangled dense-angle)
   quantum_model: [fqk, pqk]
   classical_model: [linear_svm, rbf_svm, gbt]
 
@@ -18,7 +18,8 @@ splits:                                    # section 3
   learning_curve_n_train: [250, 500]       # primary datasets only
 
 seeds:                                     # section 7.1: adaptive rule, fixed before the pilot
-  rule: "smallest n_core in {10, 20, 30} with power >= 0.8; pilot seed SD of Delta <= 4 pt -> 10, 4-5.5 -> 20, > 5.5 -> 30"
+  rule: "smallest n_core in {10, 20, 30} with power >= 0.8; 80 % upper bound of the pilot seed SD of Delta <= 4 pt -> 10, 4-5.5 -> 20, > 5.5 -> 30"
+  pilot: "101-108"                         # section 11: pilot seeds, disjoint from every core seed (v0.12)
   n_core: null                             # set after the pilot (G2); until then runs use explicit seed lists
   primary_extra: 10
   primary_datasets: [default-of-credit-card-clients, fashion-mnist-shirt-vs-dress, Bioresponse,
@@ -29,12 +30,16 @@ tuning:                                    # section 3 rule 6 and section 4.4
   bandwidth_s: {log10_low: -2.0, log10_high: 1.0, include: [0.7853981634]}   # pi/4 = LR130's angle range; range set by the pilot
   svm_C: {log10_low: -2.0, log10_high: 3.0}
   pqk_gamma: {log10_low: -3.0, log10_high: 1.0}
-  rbf_gamma: {log10_low: -4.0, log10_high: 2.0}   # matched to s: for E1 at small s, prod cos^2(s d) ~ exp(-s^2 |d|^2), so gamma ~ s^2 and s in 10^[-2,1] -> gamma in 10^[-4,2] (section 4.4: grids of the same size)
+  rbf_gamma: {log10_low: -4.0, log10_high: 2.0, include: [0.6168502751]}   # include: (pi/4)^2, the match of the fixed quantum trial (v0.12, D7); matched to s: for E1 at small s, prod cos^2(s d) ~ exp(-s^2 |d|^2), so gamma ~ s^2 and s in 10^[-2,1] -> gamma in 10^[-4,2] (section 4.4: grids of the same size)
   class_weight: balanced                   # section 3 rule 8
 
 encodings:                                 # section 4.2
   E5: {layers: 2, graph: linear, phase_convention: shifted}   # Havlicek et al. (LR034); Tekeli (LR151)
+  E6: {layers: 3, ring: [i, i+1 mod R]}                        # LR035, LR038; L = 3 is a decision
   E3: {pad_constant: "1/2**n"}                                 # Bowles et al. (LR130)
+
+save_kernels_seeds: [1]                    # decision: selected kernels kept for the primary datasets, seed 1 (about 23 GB);
+                                           # any other kernel can be rebuilt from the saved features and the tuned s
 
 primary_metric: balanced_accuracy          # section 6
 gbt_implementation: sklearn.ensemble.HistGradientBoostingClassifier   # decision: no extra dependency; early stopping on an internal 10 % of the training subsample, so the C1 validation split is used only for model selection

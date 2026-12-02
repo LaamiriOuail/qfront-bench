@@ -47,8 +47,10 @@ def test_ae_halving_rule(D, R, expected):
     assert ae_widths(D, R) == expected
 
 
-@pytest.mark.parametrize("arm", ["pca", "kernel_pca", "fastica", "nca", "autoencoder"])
+@pytest.mark.parametrize("arm", ["pca", "kernel_pca", "fastica", "nca", "autoencoder", "umap"])
 def test_dr_arms_shape(arm):
+    if arm == "umap":
+        pytest.importorskip("umap")
     rng = np.random.default_rng(0)
     Z, y = rng.normal(size=(120, 10)), rng.integers(0, 2, 120)
     a = make_arm(arm, 4, 0)

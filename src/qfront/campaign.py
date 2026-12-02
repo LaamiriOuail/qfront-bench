@@ -5,6 +5,7 @@
   qfront-campaign submit   NAME [--dry-run] submit the unfinished tasks + a follow-up job that resubmits what is left
   qfront-campaign status   NAME [--failures] progress, timings, estimate of time left, Slurm queue
   qfront-campaign run-element NAME ROUND INDEX   (called by the array job) run one task of a submission round
+  qfront-campaign retry    NAME [--dry-run] set aside every R with a failed cell, so that it is recomputed
 
 How continuation works
   * Each task = one (dataset, seed, DR arm). It writes one parquet per R as soon as that R finishes and a DONE.json
@@ -19,6 +20,7 @@ How continuation works
 from __future__ import annotations
 
 import argparse
+import copy
 import fcntl
 import json
 import re
@@ -90,9 +92,11 @@ def _seeds(spec):
 
 
 # ---------- init ----------
-# Protocol section 11: the pilot slice, run on credit card + Bioresponse with 3 seeds
-PILOT_SLICE = {"datasets": ["default-of-credit-card-clients", "Bioresponse"], "seeds": "1-3",
-               "dr": ["pca", "nca", "umap"], "R": [2, 8, 16], "encoding": ["E1", "E5"]}
+# Protocol section 11: the pilot slice, run on credit card + Bioresponse with 8 seeds
+# Eight pilot seeds, disjoint from the core seeds (at most 1-40), so no pilot split recurs in the core (v0.12)
+PILOT_SLICE = {"datasets": ["default-of-credit-card-clients", "Bioresponse"], "seeds": "101-108",
+               "dr": ["pca", "nca", "umap"], "R": [2, 8, 16], "encoding": ["E1", "E5", "E6"]}
+PILOT_TRIALS = 40            # section 11: 2T trials, each scored on validation and test
 
 
 def cmd_init(a):
@@ -101,7 +105,14 @@ def cmd_init(a):
     r = root(a.name)
     if r.exists():
         sys.exit(f"{r} already exists")
-    cfg = yaml.safe_load(open(CONFIGS / "phase1.yaml"))
+    from qfront.cli import _cfg
+
+    cfg = _cfg(a.config)
+    ws = cfg.get("workstation", {})
+    if ws:
+        a.seeds = a.seeds or ws["seeds"]
+        if ws.get("datasets") == "primary":
+            a.datasets = a.datasets or cfg["seeds"]["primary_datasets"]
     if a.pilot:                                 # explicit options still override single parts of the slice
         a.datasets = a.datasets or PILOT_SLICE["datasets"]
         a.seeds = a.seeds or PILOT_SLICE["seeds"]
@@ -132,10 +143,15 @@ def cmd_init(a):
     pd.DataFrame(rows, columns=["dataset", "seed", "dr"]).to_csv(r / "tasks.csv", index_label="task")
     for cf in CONFIGS.glob("*"):
         shutil.copy(cf, r / "config_snapshot" / cf.name)
-    if restricted:                              # the snapshot is what the tasks run: write the slice into it
-        snap = yaml.safe_load(open(r / "config_snapshot" / "phase1.yaml"))
+    if restricted or a.config or a.pilot:       # the snapshot is what the tasks run: write the slice into it
+        snap = copy.deepcopy(cfg)
         snap["factors"].update(restricted)
-        snap["slice"] = {"restricted": restricted, "full_factors": f, "pilot": bool(a.pilot)}
+        if restricted:
+            snap["slice"] = {"restricted": restricted, "full_factors": f, "pilot": bool(a.pilot)}
+        if a.pilot:
+            snap["pilot_test_scores"] = True
+            snap["planned_trials"] = cfg["tuning"]["trials"]
+            snap["tuning"]["trials"] = PILOT_TRIALS
         (r / "config_snapshot" / "phase1.yaml").write_text(
             "# campaign slice of configs/phase1.yaml (factors restricted at init; see `slice`)\n"
             + yaml.safe_dump(snap, sort_keys=False))
@@ -267,34 +283,34 @@ def cmd_submit(a):
 
 
 # ---------- run one element ----------
-def cmd_run_element(a):
-    import numpy as np  # noqa: F401  (imported here so `status` stays light)
+def _run_one(r, t) -> dict | None:
+    """Run (or resume) one task of campaign folder r; None if it was already done."""
+    snap = yaml.safe_load(open(r / "config_snapshot" / "phase1.yaml"))
+    return execute(r / "results" / task_key(t), t.dataset, int(t.seed), t.dr, snap)
 
+
+def execute(out: Path, dataset: str, seed: int, dr: str, cfg: dict) -> dict | None:
+    """Run or resume one task in its folder `out`, with every artefact, trial and telemetry record, and mark it with
+    DONE.json. The one way a production task runs (campaign, run-local and the Slurm array job alike)."""
     from qfront.data.loaders import dataset_registry
     from qfront.pipeline import run_task
-
-    r, cfg, tasks = load(a.name)
-    ids = (r / "rounds" / f"round_{a.round}.txt").read_text().split()
-    t = tasks.loc[int(ids[a.index])]
-    out = r / "results" / task_key(t)
-    if (out / "DONE.json").exists():
-        print(f"{task_key(t)} already done")
-        return
     from qfront.telemetry import Telemetry
 
-    snap = yaml.safe_load(open(r / "config_snapshot" / "phase1.yaml"))
+    if (out / "DONE.json").exists():
+        return None
+    key = f"{dataset}__s{seed}__{dr}"
     t0 = time.time()
     tel = Telemetry(out, attempt=Telemetry.attempts(out) + 1)
     try:
-        with tel.step("load_data", dataset=t.dataset):
-            X, y = dataset_registry()[t.dataset]()
-        with tel.step("task", dataset=t.dataset, seed=int(t.seed), dr=t.dr):
-            df = run_task(t.dataset, X, y, int(t.seed), t.dr, snap, checkpoint_dir=out, telemetry=tel)
+        with tel.step("load_data", dataset=dataset):
+            X, y = dataset_registry()[dataset]()
+        with tel.step("task", dataset=dataset, seed=seed, dr=dr):
+            df = run_task(dataset, X, y, seed, dr, cfg, checkpoint_dir=out, telemetry=tel)
     finally:
         tel.close()
     status = df["status"].fillna("") if "status" in df else pd.Series(dtype=str)
     hw = tel.hardware
-    summary = {"task": task_key(t), "rows": len(df), "failed_cells": int(status.str.startswith("failed").sum()),
+    summary = {"task": key, "rows": len(df), "failed_cells": int(status.str.contains("failed").sum()),
                "skipped_R": int(status.str.startswith("skipped").sum()),
                "seconds_this_attempt": round(time.time() - t0, 1), "host": socket.gethostname(),
                "slurm_job": os.environ.get("SLURM_JOB_ID"), "slurm_array_job": os.environ.get("SLURM_ARRAY_JOB_ID"),
@@ -307,7 +323,102 @@ def cmd_run_element(a):
     tmp = out / "DONE.json.tmp"
     tmp.write_text(json.dumps(summary, indent=1))
     os.replace(tmp, out / "DONE.json")
-    print(json.dumps(summary))
+    return summary
+
+
+def cmd_run_element(a):
+    r, cfg, tasks = load(a.name)
+    ids = (r / "rounds" / f"round_{a.round}.txt").read_text().split()
+    t = tasks.loc[int(ids[a.index])]
+    s = _run_one(r, t)
+    print(json.dumps(s) if s else f"{task_key(t)} already done")
+
+
+# ---------- rerun failed cells (decision D5) ----------
+def cmd_retry(a):
+    """For every task with failed cells: move the files of each R that has one into failed_attempts/<k>/ (nothing is
+    deleted) and remove the DONE mark, so the next submit or run-local recomputes exactly those R."""
+    r, _, tasks = load(a.name)
+    moved = 0
+    for _, t in tasks.iterrows():
+        d = r / "results" / task_key(t)
+        bad = []
+        for p in sorted(d.glob("R*.parquet")):
+            status = pd.read_parquet(p)["status"].fillna("")
+            if status.str.contains("failed").any():
+                bad.append(p.stem)
+        if not bad:
+            continue
+        print(f"{task_key(t)}: {' '.join(bad)}")
+        moved += len(bad)
+        if a.dry_run:
+            continue
+        k = len(list((d / "failed_attempts").glob("*")))
+        keep = d / "failed_attempts" / str(k)
+        (keep / "trials").mkdir(parents=True)
+        if (d / "DONE.json").exists():
+            os.replace(d / "DONE.json", keep / "DONE.json")
+        for R in bad:
+            for f in [d / f"{R}.parquet", *d.glob(f"{R}_*.npz")]:
+                os.replace(f, keep / f.name)
+            if (d / "trials" / f"{R}.parquet").exists():
+                os.replace(d / "trials" / f"{R}.parquet", keep / "trials" / f"{R}.parquet")
+        att = attempts(r)
+        att.pop(task_key(t), None)
+        (r / "state" / "attempts.json").write_text(json.dumps(att, indent=1))
+    print(f"{moved} (task, R) with failed cells" + (" (dry run: nothing moved)" if a.dry_run else " set aside"))
+
+
+# ---------- run on this machine (no Slurm; protocol section 10) ----------
+def _local_worker(name, index, threads):
+    from threadpoolctl import threadpool_limits
+
+    r, _, tasks = load(name)
+    t = tasks.loc[index]
+    try:
+        with threadpool_limits(threads):
+            import torch
+            torch.set_num_threads(threads)
+            s = _run_one(r, t)
+        return f"{task_key(t)}: " + (f"{s['failed_cells']} failed cells, {s['wall_s']:.0f} s" if s else "already done")
+    except Exception as e:                     # one failed task must not stop the others; run the command again
+        return f"FAILED {task_key(t)}: {type(e).__name__}: {e}"
+
+
+def cmd_run_local(a):
+    """Run the unfinished tasks in worker processes. Stop it at any time: a task resumes at its first unfinished R."""
+    import multiprocessing as mp
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+
+    r, _, tasks = load(a.name)
+    lock = open(r / "state" / "submit.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("another run of this campaign is active")
+    os.environ["QFRONT_DEVICE"] = a.device
+    # The workers inherit these, so every BLAS and OpenMP runtime starts limited, also the ones (scipy's, OpenMP) that
+    # load only when the task imports them; without it each worker would use all cores for those.
+    for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_NUM_THREADS"):   # numba: UMAP
+        os.environ[v] = str(a.threads)
+    from qfront.pipeline import _device
+
+    _device()                                  # fails now, not after hours, if the GPU is missing
+    todo = [i for i, t in tasks.iterrows() if task_state(r, task_key(t)) != "done"][:a.max_tasks]
+    ctx = mp.get_context("spawn")              # fork from a process with a threaded BLAS can deadlock
+    with ProcessPoolExecutor(max_workers=a.jobs, mp_context=ctx) as ex:
+        fs = [ex.submit(_local_worker, a.name, i, a.threads) for i in todo]
+        failed = 0
+        for k, f in enumerate(as_completed(fs), 1):
+            msg = f.result()
+            failed += msg.startswith("FAILED")
+            print(f"[{k}/{len(todo)}] {msg}", flush=True)
+    if failed:
+        sys.exit(f"{failed} task(s) failed")
+
+
+def run_local_main(argv=None):
+    main(["run-local", *(sys.argv[1:] if argv is None else argv)])
 
 
 # ---------- status ----------
@@ -362,7 +473,7 @@ def cmd_status(a):
         for p in (r / "results").glob("*/R*.parquet"):
             df = pd.read_parquet(p, columns=None)
             if "status" in df:
-                bad = df[df.status.fillna("").str.startswith("failed")]
+                bad = df[df.status.fillna("").str.contains("failed")]
                 rows += [(p.parent.name, rr.get("R"), rr.get("model"), rr.get("encoding"), rr["status"][:120])
                          for rr in bad.to_dict("records")]
         print(f"\nfailed cells: {len(rows)}")
@@ -467,16 +578,25 @@ def main(argv=None):
     s.add_argument("--R", nargs="*", type=int); s.add_argument("--encodings", nargs="*")
     s.add_argument("--quantum-models", nargs="*")
     s.add_argument("--pilot", action="store_true", help="the protocol section 11 slice: credit card + Bioresponse, "
-                   "seeds 1-3, PCA/NCA/UMAP, R 2/8/16, E1/E5, FQK/PQK, all classical models")
+                   "seeds 101-108, PCA/NCA/UMAP, R 2/8/16, E1/E5/E6, 40 trials, FQK/PQK, all classical models")
+    s.add_argument("--config", help="design profile (default configs/phase1.yaml), e.g. workstation.yaml")
+    s = sub.add_parser("run-local", help="run the unfinished tasks on this machine")
+    s.add_argument("name"); s.add_argument("--jobs", type=int, default=1)
+    s.add_argument("--threads", type=int, default=1, help="BLAS threads per worker")
+    s.add_argument("--device", default="numpy", choices=["numpy", "cpu", "cuda"])
+    s.add_argument("--max-tasks", type=int)
     s = sub.add_parser("prefetch"); s.add_argument("name")
     s = sub.add_parser("submit"); s.add_argument("name"); s.add_argument("--dry-run", action="store_true")
     s = sub.add_parser("status"); s.add_argument("name"); s.add_argument("--failures", action="store_true")
     s = sub.add_parser("run-element"); s.add_argument("name"); s.add_argument("round", type=int)
     s.add_argument("index", type=int)
     s = sub.add_parser("resources"); s.add_argument("name"); s.add_argument("--sacct", action="store_true")
+    s = sub.add_parser("retry", help="set aside every R with a failed cell, to be recomputed")
+    s.add_argument("name"); s.add_argument("--dry-run", action="store_true")
     a = p.parse_args(argv)
     {"init": cmd_init, "prefetch": cmd_prefetch, "submit": cmd_submit, "status": cmd_status,
-     "run-element": cmd_run_element, "resources": cmd_resources}[a.cmd](a)
+     "run-element": cmd_run_element, "run-local": cmd_run_local, "resources": cmd_resources,
+     "retry": cmd_retry}[a.cmd](a)
 
 
 if __name__ == "__main__":

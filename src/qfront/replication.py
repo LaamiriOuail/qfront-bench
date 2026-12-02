@@ -77,9 +77,14 @@ def _reducer(name):
     return PCA(n_components=2) if name == "pca" else LDAHalves()
 
 
-def _models():
+def _models(seed=0):
+    """LR051's classical models at default parameters, then the same ones with balanced class weights (protocol
+    section 11; uniform priors for naive Bayes [decision]; k-nearest neighbours has no class weights)."""
     return {"logistic_regression": LogisticRegression(max_iter=1000), "knn": KNeighborsClassifier(n_neighbors=7),
-            "cart": DecisionTreeClassifier(), "naive_bayes": GaussianNB(), "svm": SVC()}
+            "cart": DecisionTreeClassifier(random_state=seed), "naive_bayes": GaussianNB(), "svm": SVC(),
+            "logistic_regression_balanced": LogisticRegression(max_iter=1000, class_weight="balanced"),
+            "cart_balanced": DecisionTreeClassifier(random_state=seed, class_weight="balanced"),
+            "naive_bayes_balanced": GaussianNB(priors=[0.5, 0.5]), "svm_balanced": SVC(class_weight="balanced")}
 
 
 def _qsvc_scores(Ztr, ytr, Zte, yte):
@@ -106,7 +111,7 @@ def run_variant(X: np.ndarray, y: np.ndarray, norm: str, dr_fit: str, sub_seed: 
                 r = _reducer(red).fit(sc.transform(Xs[tr]), ys[tr])
                 Ztr, Zte = r.transform(sc.transform(Xs[tr])), r.transform(sc.transform(Xs[te]))
             rows.append({"reduction": red, "fold": k, "model": "qsvc", "ba": 100 * _qsvc_scores(Ztr, ys[tr], Zte, ys[te])})
-            for name, m in _models().items():
+            for name, m in _models(sub_seed).items():
                 m.fit(Ztr, ys[tr])
                 rows.append({"reduction": red, "fold": k, "model": name,
                              "ba": 100 * balanced_accuracy_score(ys[te], m.predict(Zte))})

@@ -16,6 +16,7 @@ fastica:
   implementation: sklearn.decomposition.FastICA, whiten = unit-variance    # LR140 uses FastICA
 nca:
   implementation: sklearn.neighbors.NeighborhoodComponentsAnalysis, n_components = R   # LR149: non-square d x D projection
+  max_iter: 500              # decision, v0.13: the largest need measured was 125; the default 50 stopped 51 of 120 fits
 umap:
   implementation: umap-learn, transform() for validation and test          # LR019 lists out-of-sample use only as future work
   n_neighbors: 15            # decision: umap-learn default
@@ -48,3 +49,8 @@ autoencoder:
   sensitivity_block_S2:
     - LR150-style taper instead of halving (for D = 67, R = 16: 64-52-44-32-24-16)
     - learning_rate in {1.0e-2, 1.0e-4}
+
+random_projection:
+  matrix: Gaussian, entries N(0, 1/R), drawn once per seed   # LR017 (protocol section 4.1): the null reduction
+mutual_info:
+  implementation: sklearn.feature_selection.mutual_info_classif, n_neighbors = 3, random_state = seed   # decision (section 4.1); LR142, LR145, LR053

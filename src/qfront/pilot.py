@@ -3,12 +3,12 @@
   qfront-pilot-report NAME [--cpus-per-task 8] [--datasets-core 26]
 
 1. Seed count. For each (dataset, seed, DR, R): Q = test BA of the validation-best quantum option, C* = test BA of
-   the validation-best classical model, Delta = 100 (Q - C*) in points. The seed SD is the SD across seeds of the
-   per-seed mean Delta, pooled over datasets; the cell SD is the SD of Delta across (DR, R) cells within a seed,
-   pooled. The pre-registered rule (section 7.1) maps the seed SD to 10, 20 or 30 seeds; power at that count is
-   recomputed with the measured SDs.
+   the validation-best classical model (ties averaged), Delta = 100 (Q - C*) in points. The seed SD is the SD across
+   seeds of the per-seed mean Delta, pooled over datasets; the cell SD is the SD of Delta across (DR, R) cells within
+   a seed, pooled. The pre-registered rule (section 7.1) maps the 80 % upper bound of the seed SD to 10, 20 or 30
+   seeds; power of the H3 test at that count is recomputed with it. Failed cells are listed.
 2. Grid edges and tuning budget. Edges: share of tuned s, C and gamma at a range end (below). Budget: per model
-   family, the median gain in best validation BA between trial T/2 and trial T; above 0.5 pt, T is doubled for all.
+   family, the mean expected-test gain from T to 2T trials (U-form, LR157); above delta/4, T is doubled for all.
    Grid edges. Share of tuned s, C and gamma within 5 % (in log10) of either end of their search range, per
    encoding and model; flagged when above 10 % (decision): the range should then be widened before the freeze.
 3. Time and memory per task (from DONE.json, summed over all attempts) and per pipeline step (telemetry): recommended Slurm --time (1.5 x the longest task, capped at 23:50) and
@@ -26,11 +26,12 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from qfront import selection
 from qfront.campaign import root
-from qfront.power import power, seed_rule
+from qfront.power import power, sd_upper, seed_rule
 
 EDGE_TOL, EDGE_FLAG = 0.05, 0.10
-T_GAIN_FLAG = 0.5        # points of validation BA gained between trial T/2 and T (section 11) [decision]
+T_GAIN_FLAG = 0.25       # delta/4: expected-test gain in points from T to 2T trials (section 11) [decision]
 
 
 def load_results(name) -> pd.DataFrame:
@@ -42,26 +43,16 @@ def load_results(name) -> pd.DataFrame:
 
 
 def gaps(df: pd.DataFrame, encodings=None) -> pd.DataFrame:
-    ok = df[df.get("status", "ok").fillna("").eq("ok") & df.test_balanced_accuracy.notna()]
-    keys = ["dataset", "seed", "dr", "R"]
-
-    def best(side, encs=None):
-        g = ok[ok.side == side]
-        if encs is not None:
-            g = g[g.encoding.isin(encs)]
-        idx = g.groupby(keys).val_ba.idxmax()
-        return g.loc[idx].set_index(keys).test_balanced_accuracy
-
-    q, c = best("quantum", encodings), best("classical")
-    d = (100 * (q - c)).dropna().rename("delta").reset_index()
-    return d
+    """Delta per cell, with options tied on validation averaged (qfront.selection)."""
+    return selection.gaps(df, encodings)
 
 
 def spreads(d: pd.DataFrame) -> dict:
     per_seed = d.groupby(["dataset", "seed"]).delta.mean()
     var_seed = per_seed.groupby("dataset").var(ddof=1).dropna()
     var_cell = d.groupby(["dataset", "seed"]).delta.var(ddof=1).dropna()
-    return {"sigma_seed": float(np.sqrt(var_seed.mean())) if len(var_seed) else float("nan"),
+    df_seed = int((per_seed.groupby("dataset").size() - 1).clip(lower=0).sum())
+    return {"sigma_seed": float(np.sqrt(var_seed.mean())) if len(var_seed) else float("nan"), "df_seed": df_seed,
             "sigma_cell": float(np.sqrt(var_cell.mean())) if len(var_cell) else float("nan"),
             "mean_delta": float(d.delta.mean()), "n_cells": int(len(d)),
             "n_seeds": int(d.seed.nunique()), "n_datasets": int(d.dataset.nunique())}
@@ -88,26 +79,93 @@ def edge_shares(df: pd.DataFrame, tuning: dict) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def trial_gains(name) -> pd.DataFrame:
-    """Per model family: median gain in best-so-far validation BA (points) between trial T/2 and trial T."""
+def expected_test(val, test, biased=False, fixed: int | None = None) -> np.ndarray:
+    """Expected test score of the validation-best of n random trials, n = 1..B (section 11; LR157).
+    U-form: subsets without replacement, weight C(i-1, n-1) / C(B, n) on ascending rank i. V-form (biased): with
+    replacement, (i/B)^n - ((i-1)/B)^n. Tied validation scores share their weight (equal mean of their test scores),
+    which is the expectation under the random tie-break of the tuners.
+
+    `fixed` is the index of a trial that every run contains (the pre-registered first trial, decision D7): the result
+    is then the expected score of the validation-best of that trial plus n - 1 of the others (U-form only)."""
+    val, test = np.asarray(val, float), np.asarray(test, float)
+    if fixed is not None:
+        if biased:
+            raise ValueError("the V-form is not defined with a fixed trial")
+        return _expected_with_fixed(val, test, fixed)
+    d = pd.DataFrame({"v": val, "t": test}).sort_values("v", kind="stable")
+    t, B = d.groupby("v").t.transform("mean").to_numpy(), len(d)
+    i = np.arange(1, B + 1)
+    if biased:
+        W = np.array([(i / B) ** n - ((i - 1) / B) ** n for n in range(1, B + 1)])
+    else:
+        W = np.array([[math.comb(int(k) - 1, n - 1) / math.comb(B, n) for k in i] for n in range(1, B + 1)])
+    return W @ t
+
+
+def _expected_with_fixed(val, test, f) -> np.ndarray:
+    vf, tf = val[f], test[f]
+    d = pd.DataFrame({"v": np.delete(val, f), "t": np.delete(test, f)}).sort_values("v", kind="stable")
+    v, t, M = d.v.to_numpy(), d.groupby("v").t.transform("mean").to_numpy(), len(d)
+    below, tied = int((v < vf).sum()), int((v == vf).sum())
+    out = np.zeros(M + 1)
+    for n in range(1, M + 2):
+        total = math.comb(M, n - 1)
+        # average over the position the fixed trial takes among the others tied with it
+        for m in range(below, below + tied + 1):
+            e = tf * math.comb(m, n - 1) / total                         # all n - 1 others rank below the fixed one
+            if n >= 2:                                                   # the other at rank i > m is the best
+                e += sum(t[i - 1] * math.comb(i - 1, n - 2) / total for i in range(m + 1, M + 1))
+            out[n - 1] += e / (tied + 1)
+    return out
+
+
+def trial_gains(name, planned: int = 20, fixed_families: tuple = ()) -> pd.DataFrame:
+    """Per model family: mean expected-test gain (points) from n = T to n = 2T trials (section 11 rule, v0.11).
+    `fixed_families` names the models whose trial 0 is the pre-registered fixed trial: their U-form is conditional on
+    it (decision D7)."""
     files = sorted((root(name) / "results").glob("*/trials/R*.parquet"))
-    if not files:
+    t = pd.concat([pd.read_parquet(p) for p in files], ignore_index=True) if files else pd.DataFrame()
+    if t.empty or "test_ba" not in t:
         return pd.DataFrame()
-    t = pd.concat([pd.read_parquet(p) for p in files], ignore_index=True)
     t["encoding"] = t.get("encoding", pd.Series(index=t.index, dtype=object))
-    t["family"] = np.where(t.side == "quantum", t.model + "/" + t.encoding.fillna(""), t.model)
+    t["family"] = np.where(t.side == "quantum", t.model + "/" + t.encoding.fillna("").astype(str), t.model)
     keys = ["dataset", "seed", "dr", "R", "side", "model", "encoding"]
     rows = []
-    for (fam,), g in t.groupby(["family"]):
-        gains = []
+    for (fam, side), g in t.groupby(["family", "side"]):
+        u, v = [], []
         for _, run in g.groupby(keys, dropna=False):
+            if len(run) < 2 * planned:
+                continue
             run = run.sort_values("trial")
-            T = int(run.trial.max()) + 1
-            best = run.val_ba.cummax().to_numpy()
-            gains.append(100 * (best[-1] - best[T // 2 - 1]) if T >= 2 else 0.0)
-        rows.append({"family": fam, "runs": len(gains), "median_gain_pt": round(float(np.median(gains)), 3),
-                     "flag": float(np.median(gains)) > T_GAIN_FLAG})
+            fixed = 0 if run.model.iloc[0] in fixed_families else None
+            c = expected_test(run.val_ba, run.test_ba, fixed=fixed)
+            u.append(100 * (c[2 * planned - 1] - c[planned - 1]))
+            c = expected_test(run.val_ba, run.test_ba, biased=True)
+            v.append(100 * (c[2 * planned - 1] - c[planned - 1]))
+        if not u:
+            continue
+        decides = side in ("quantum", "classical")                   # surrogates cannot define Q or C*
+        rows.append({"family": fam, "runs": len(u), "decides": decides, "mean_gain_U_pt": round(float(np.mean(u)), 3),
+                     "mean_gain_V_pt": round(float(np.mean(v)), 3), "flag": decides and float(np.mean(u)) > T_GAIN_FLAG})
     return pd.DataFrame(rows)
+
+
+def fixed_families(tuning: dict) -> tuple:
+    out = ()
+    if tuning["bandwidth_s"].get("include"):
+        out += ("fqk", "pqk")
+    if tuning["rbf_gamma"].get("include"):
+        out += ("rbf_svm",)
+    return out
+
+
+def failures(df: pd.DataFrame) -> pd.DataFrame:
+    """Cells that failed, were marked by a failed identity check, or lost a metric (section 11: any unexplained one
+    stops the pilot)."""
+    status = df["status"].fillna("")
+    bad = df[status.str.contains("failed") | df.get("diag_error", pd.Series(index=df.index, dtype=object)).notna()]
+    cols = [c for c in ("dataset", "seed", "dr", "R", "side", "model", "encoding", "status", "diag_error") if c in bad]
+    return bad[cols]
 
 
 def timing(name) -> dict:
@@ -137,17 +195,22 @@ def full_task_estimate(r, cfg) -> pd.DataFrame:
     from qfront.kernels import quantum as qk
 
     full = cfg.get("slice", {}).get("full_factors", cfg["factors"])
+    # the pilot runs 2T trials and scores each on test: tuning steps are rescaled to T (an upper bound, section 11)
+    scale = cfg["planned_trials"] / cfg["tuning"]["trials"] if "planned_trials" in cfg else 1.0
     rows = []
     for d in sorted((r / "results").glob("*/telemetry")):
         st = pd.concat([pd.read_parquet(p) for p in d.glob("steps_*.parquet")], ignore_index=True)
-        st = st[st.step != "task"]
+        st = st[st.step != "task"].copy()
+        raw = float(st.wall_s.sum())
+        st.loc[st.step.str.endswith("_tune"), "wall_s"] *= scale
         if "R" not in st:
             continue
         once = st[st.R.isna()].wall_s.sum()
         per_r = st[st.R.notna()].copy()
         enc = per_r.get("encoding")
-        per_r["is_enc"] = per_r.step.isin(PER_ENC_STEPS) | ((per_r.step == "surrogate_tune") & enc.notna()
-                                                           if enc is not None else False)
+        # per-encoding work carries an encoding; the same step names without one (classical kernels) are R-level work
+        per_r["is_enc"] = (per_r.step.isin(PER_ENC_STEPS | {"surrogate_tune"}) & enc.notna()) if enc is not None \
+            else False
         measured_R = sorted(int(x) for x in per_r.R.unique())
         est = once
         for R in full["R"]:
@@ -157,7 +220,7 @@ def full_task_estimate(r, cfg) -> pd.DataFrame:
             for e in full["encoding"]:
                 proxy = e if e in set(g.encoding.dropna()) else (CLOSED_PROXY if e in qk.CLOSED_FORM else SIMULATED_PROXY)
                 est += g[g.is_enc & (g.encoding == proxy)].wall_s.sum()
-        rows.append({"task": d.parent.name, "measured_s": float(st.wall_s.sum()), "full_task_estimate_s": float(est)})
+        rows.append({"task": d.parent.name, "measured_s": raw, "full_task_estimate_s": float(est)})
     return pd.DataFrame(rows)
 
 
@@ -166,25 +229,32 @@ def _hms(seconds):
     return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:00"
 
 
-def report(name, cpus=8, k_core=26, n_primary=5, n_dr=6, extra=10) -> str:
+def report(name, cpus=8, k_core=26, n_primary=5, n_dr=None, extra=10) -> str:
     r = root(name)
     cfg = yaml.safe_load(open(r / "config_snapshot" / "phase1.yaml"))
+    n_dr = n_dr or len(cfg.get("slice", {}).get("full_factors", cfg["factors"])["dr"])
     df = load_results(name)
     out = [f"# Pilot report: {name}", ""]
 
-    d_all, d_sim = gaps(df), gaps(df, ["E2p", "E5"])
+    d_all, d_sim = gaps(df), gaps(df, ["E2p", "E5", "E6"])
     sp = spreads(d_all)
-    n_core = seed_rule(sp["sigma_seed"]) if not math.isnan(sp["sigma_seed"]) else None
+    upper = sd_upper(sp["sigma_seed"], sp["df_seed"]) if sp["df_seed"] else float("nan")
+    n_core = seed_rule(upper) if not math.isnan(upper) else None
     out += ["## 1. Seed count (pre-registered rule, section 7.1)", "",
             f"- cells: {sp['n_cells']} from {sp['n_datasets']} datasets and {sp['n_seeds']} seeds; "
             f"mean Delta {sp['mean_delta']:+.2f} pt (pilot only: not a result)",
-            f"- seed SD of Delta: **{sp['sigma_seed']:.2f} pt**; cell SD: {sp['sigma_cell']:.2f} pt",
-            f"- rule: <= 4 pt -> 10 seeds, 4-5.5 -> 20, > 5.5 -> 30 => **n_core = {n_core}**"]
+            f"- seed SD of Delta: **{sp['sigma_seed']:.2f} pt** ({sp['df_seed']} degrees of freedom), 80 % upper "
+            f"bound **{upper:.2f} pt**; cell SD: {sp['sigma_cell']:.2f} pt",
+            f"- rule on the upper bound: <= 4 pt -> 10 seeds, 4-5.5 -> 20, > 5.5 -> 30 => **n_core = {n_core}**"]
     if d_sim.size:
         out.append(f"- on the simulated encodings only (Delta_sim): seed SD {spreads(d_sim)['sigma_seed']:.2f} pt")
     if n_core:
-        pw = {sd: power(k_core, n_core, 1.0, sd, sp["sigma_seed"], sp["sigma_cell"]) for sd in (1.0, 2.0)}
-        out.append(f"- power at {k_core} datasets, n_core = {n_core}, delta = 1 pt: "
+        full = cfg.get("slice", {}).get("full_factors", cfg["factors"])
+        cells = len(full["dr"]) * len(full["R"])
+        pw = {sd: power(k_core, n_core, 1.0, sd, upper, sp["sigma_cell"], cells=cells, alpha=0.05 / 3,
+                        rule="noninferiority") for sd in (1.0, 2.0)}
+        out.append(f"- power of the confirmatory H3 test (mean Delta < +1 pt, at the strictest Holm level 0.05/3; "
+                   f"{k_core} datasets, n_core = {n_core}, true gap 0, seed SD at its upper bound): "
                    f"{pw[1.0]:.2f} if the gap spread between datasets is 1 pt, {pw[2.0]:.2f} if 2 pt")
         if sp["n_seeds"] < 3:
             out.append("- warning: fewer than 3 seeds; the seed SD is unreliable")
@@ -206,14 +276,21 @@ def report(name, cpus=8, k_core=26, n_primary=5, n_dr=6, extra=10) -> str:
                    else f"- no parameter above {EDGE_FLAG:.0%} at an edge")
     out.append("")
 
-    g = trial_gains(name)
+    planned = cfg.get("planned_trials", cfg["tuning"]["trials"])
+    g = trial_gains(name, planned, fixed_families(cfg["tuning"]))
     out += ["## 2b. Tuning budget T", ""]
     if g.empty:
         out.append("- no trial records")
     else:
         out += ["```", g.to_string(index=False), "```", ""]
         out.append(f"- **double T for every model:** " + ", ".join(g[g.flag].family) if g.flag.any()
-                   else f"- T is sufficient: no family gains more than {T_GAIN_FLAG} pt between trial T/2 and T")
+                   else f"- T is sufficient: no deciding family gains more than {T_GAIN_FLAG} pt from {planned} to {2 * planned} trials")
+    out.append("")
+
+    bad = failures(df)
+    out += ["## 2c. Failed cells, identity checks and lost metrics", ""]
+    out += ([f"- **{len(bad)} rows need an explanation before the pilot can pass (section 11):**", "", "```",
+             bad.head(50).to_string(index=False), "```"] if len(bad) else ["- none"])
     out.append("")
 
     t = timing(name)

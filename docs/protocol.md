@@ -1,6 +1,6 @@
 # C1 Protocol: Variance-Decomposition Benchmark of the Classical-to-Quantum Pipeline
 
-*Draft v0.11 · 2026-11-26 · Status: **design decisions confirmed by the supervisor on 2026-11-18 (§ 12); re-validated against the sources twice (§ 0.4, § 0.5); pilot rules pre-registered 2026-11-19 (§ 11); stage review added 2026-11-26 (§ 0.12; decision 7 on compute open); workstation tier W added 2026-11-26 (§ 0.13, § 10.1); pending the Toubkal allocation and the pilot (§ 15.2)**. Freeze it as v1.0, and register it publicly if you choose to (§ 13), before the first full run. What changed is listed in § 0. v0.3 rests on a second, full-text reading of every paper that defines a mechanism in this protocol (§ 0.2).*
+*Draft v0.13 · 2026-12-02 · Status: **design decisions confirmed by the supervisor on 2026-11-18 (§ 12); re-validated against the sources twice (§ 0.4, § 0.5); pilot rules pre-registered 2026-11-19 (§ 11); stage review added 2026-11-26 (§ 0.12; decision 7 on compute open); rented-cloud compute plan added 2026-11-30 (§ 0.13, § 10.1–10.2; proposed, not confirmed); implementation review and statistical rules added 2026-12-01 (§ 0.14; decisions D1–D9 proposed, not confirmed); NCA iteration cap raised 2026-12-02 (§ 0.15); pending the Toubkal allocation and the pilot (§ 15.2)**. Freeze it as v1.0, and register it publicly if you choose to (§ 13), before the first full run. What changed is listed in § 0. v0.3 rests on a second, full-text reading of every paper that defines a mechanism in this protocol (§ 0.2).*
 
 This protocol turns contribution **C1** (`reports/Literature review and gap analysis.md` § 7) into an experiment that can be run and checked. It replaces the staged design in `references/REVIEW_MATRIX.md` § B.1 *for the purpose of the variance decomposition*. The staged design survives only as a separate configuration search (§ 4.5). The protocol also has to work if the quantum stage loses, because that is the outcome the literature predicts (Schnabel & Roth 2025, LR133; Bowles et al. 2024, LR130; Kölle et al. 2023, LR141).
 
@@ -152,13 +152,41 @@ The review is in `13_stage_methods_metrics_review.md`. It surveyed, for each pip
 ---
 
 
-### 0.13 v0.11: workstation tier W (2026-11-26, before any pilot result)
+### 0.13 From v0.11 to v0.11.1: compute and saved artefacts (2026-11-30, before any pilot result)
 
-The full design needs the Toubkal allocation (§ 10). **Tier W (§ 10.1, decision 28)** is a pre-registered subset that runs on one ordinary machine.
-* **Kept:** every method, split, tuning rule and metric.
-* **Cut:** R stops at 8, and only the 5 primary datasets × 10 core seeds are run.
+The design is unchanged. Proposed, for the supervisor:
 
-The tier is timed on a laptop. It adds one descriptive analysis (§ 7.6 item 5): whether tier W ranks the levels as the core does. The core design is unchanged.
+* **Rented GPU as a way to run the v0.11 core** (§ 10.1; decision 7, option d). The kernel work is counted, and priced with dated quotes.
+* **Tier W is a smoke test only** (§ 10.2). The 2026-11-26 text presented it as a descriptive tier of the study. With 5 datasets the H3 test has power 0.09 at 10 seeds, so it was the wrong cut. The W-against-core comparison (former § 7.6 item 5) is removed.
+* **Artefacts saved at every stage** (§ 9), so a metric added later needs no new cloud run.
+* **Two additions to the analysis** (§ 7.2, § 7.3): H1 without the random-projection arm, and sensitivity analyses for related and near-chance datasets.
+* **Code:** the v0.11 arms, E6, metrics, the § 11 budget rule and a GPU backend are implemented (§ 9).
+
+### 0.14 From v0.11.1 to v0.12: implementation review (2026-12-01, before any data)
+
+The code was reviewed against this protocol, function by function (`14_implementation_review.md`). The design (factors, datasets, primary outcome, δ) is unchanged. Code defects were fixed. The rules below were missing or wrong; they are **proposed** and need the supervisor's confirmation (§ 12, D1–D9).
+
+| Id | Problem | v0.12 rule | § |
+|---|---|---|---|
+| D1 | ω² was not defined; with the residual as error term, a factor with more levels gains share from dataset noise | share of the variance within (dataset, seed); error term Dataset × term | 7.2 |
+| D2 | H1 and H4 had no p-value for the Holm adjustment, and the bootstrap rule rejected true null hypotheses too often in simulation | H1: one-sided delete-one-dataset jackknife test; H4: F against Dataset × DR × R with Greenhouse–Geisser | 7.2, 7.4 |
+| D3 | H3's 90 % interval did not agree with the Holm adjustment | one confirmatory test, mean Δ < +δ; the 90 % interval then labels the result | 7.3 |
+| D4 | ties on validation were decided by row order | tied options are averaged; tied trials are chosen at random | 3, 7.3 |
+| D5 | no rule for failed cells | rerun; complete case primary, chance-level imputation as sensitivity | 7.5 |
+| D6 | the seed SD rested on 4 degrees of freedom | 8 pilot seeds; the rule uses the 80 % upper bound | 7.1, 11 |
+| D7 | only the quantum side had a fixed first trial | RBF-SVM's first trial is γ = (π/4)²; the budget estimator conditions on fixed trials | 3, 11 |
+| D8 | the GBT in the code differed from § 4.4 | § 4.4 follows the code: L2 penalty, early stopping inside the training subsample | 4.4 |
+| D9 | the geometric difference depends strongly on its ridge | four ridges reported; 10⁻⁶·N stays primary | 6 |
+
+Also corrected: the pilot used seeds 1–3, which are core seeds (now 101–108); § 11 gave 54 pilot tasks for a design with 18 (48 with 8 seeds).
+
+### 0.15 From v0.12 to v0.13: NCA iteration cap (2026-12-02, before any pilot or core data)
+
+NCA ran at scikit-learn's default of 50 iterations. NCA and FastICA were each fitted once with a high cap on the training subsample only, so no validation or test row informed the choice (240 fits on credit-card and the two hidden-manifold sets, seeds 201–210, R ∈ {2, 4, 8, 16}; 24 on Bioresponse, seeds 101–103; `15_dr_convergence.csv`).
+
+* **NCA:** 51 of the 120 fits on the three sets needed more than 50 iterations, 6 more than 100 and none more than 125; on Bioresponse the largest need was 85. **`max_iter = 500`** (§ 4.4). **[decision]**, taken by the author; not reviewed by the supervisor.
+* **FastICA:** unchanged at 1 000. 14 of 120 fits did not converge even at 10 000, all with R above the intrinsic dimension of a hidden-manifold set. They stay in the design and are flagged (`dr_converged`).
+* **Order of events:** the preliminary study (R ∈ {2, 4, 8}, seeds 201–210, three core datasets) had been run and seen. Its NCA tasks are rerun with the new cap. Hypotheses, margin and thresholds are unchanged.
 
 ## 1. Research question and hypotheses
 
@@ -174,15 +202,15 @@ And does the quantum stage add anything over strong classical models trained on 
 
 | # | Hypothesis (from `REVIEW_MATRIX.md` § B.4) | Operational form, fixed in advance | Test |
 |---|---|---|---|
-| **H1** | The DR method explains more variance than the encoding | ω²(DR) > ω²(Enc) in the quantum block, and the bootstrap 95 % CI of ω²(DR) − ω²(Enc) lies above 0 | § 7.2 |
-| **H3** | The quantum stage adds nothing over a strong classical model on the same features | the pooled mean gap Δ̄ = Q − C\* has its 90 % CI inside ±δ (equivalence), or entirely below −δ (classical better) | § 7.3 |
+| **H1** | The DR method explains more variance than the encoding | ω²(DR) − ω²(Enc) > 0 in the quantum block, by the one-sided jackknife test over datasets, Holm-adjusted (v0.12) | § 7.2 |
+| **H3** | The quantum stage adds nothing over a strong classical model on the same features | the pooled mean gap Δ̄ = Q − C\* is below +δ by a one-sided test, Holm-adjusted; the 90 % CI then says whether the two are equivalent or the classical model is better (v0.12) | § 7.3 |
 | **H4** | The best DR family changes with R | ω²(DR × R) ≥ 0.01 **[decision]**, **and** the top-ranked DR arm differs between at least two R levels on ≥ 2 datasets | § 7.4 |
 
 Phase II (§ 4.7) adds **H7**, confirmatory: the quantum–classical gap on the simulated encodings does not increase with noise. **H8**, secondary: readout bit-flip costs the most accuracy of the four noise channels.
 
 H2 (encoding effect size), H5 (trainability, C3) and H6 (surrogates) are measured as secondary outcomes (§ 6). They are not used to decide whether C1 succeeded.
 
-**Why H3 is an equivalence test.** "Adds nothing" cannot be shown by a non-significant difference. It needs an equivalence test against a margin δ stated before any data are seen (§ 7.3). **[decision]**
+**Why H3 is tested against a margin.** "Adds nothing" cannot be shown by a non-significant difference. It needs a test that the gain is smaller than a margin δ stated before any data are seen (§ 7.3). **[decision]**
 
 **What each outcome would mean.**
 
@@ -244,6 +272,8 @@ Rules (leakage control after Hashmi et al. 2026, LR122; other sources as stated)
    * Each model gets the same number of hyper-parameter trials, T = 20 **[pilot]**, drawn by the same random-search procedure over the space in § 4.4. Bowles et al. 2024 (LR130) show that a wide enough search lets baselines match the state of the art, so unequal tuning would bias the comparison.
    * The feature-scale (bandwidth) parameter s is tuned exactly as the RBF γ is, because untuned bandwidth is the main confound in quantum-kernel comparisons (Flórez-Ablan, Roth & Schnabel 2025, LR120; Schnabel & Roth 2025, LR133).
    * This is stricter than LR122, whose RBF-SVM ran at scikit-learn defaults (C = 1, γ = "scale") and still won.
+   * **Fixed first trial on both sides (v0.12, D7):** the first quantum trial is s = π/4 (§ 4.4), and the first RBF-SVM trial is the matching γ = (π/4)². **[decision]**
+   * **Tied trials (v0.12, D4):** among trials with the same best validation score, one is chosen at random, with a generator of its own. The random streams of all draws depend on the seed, R, **dataset**, DR arm, encoding and model, so no two datasets try the same settings.
    * LR130 and LR133 tuned by 5-fold CV. C1 uses one validation split instead (rule 4); that departure is declared.
 7. **Training-set size (decision 26).** Kernel methods cost O(N²) kernel entries, so training uses a stratified subsample of N_train = min(1 000, available) rows, fixed per seed and shared by every model *and by the DR fit*. N_train ∈ {250, 500} is a learning-curve block on the primary datasets only.
    * The levels follow LR122 (250, 500, 1 000).
@@ -349,10 +379,10 @@ Notes:
 | PQK-SVM (all encodings) | s; γ; C | 1-RDMs of all qubits |
 | C0 linear SVM | C | — |
 | C1 RBF-SVM | γ, C (log grids of the same size as s, C) | — |
-| C2 GBT | learning rate, depth, n_estimators, subsample | early stopping on the validation split |
+| C2 GBT | learning rate, depth, n_estimators, L2 penalty (v0.12, D8) | `HistGradientBoostingClassifier`; early stopping on an internal 10 % of the training subsample, so that the validation split is used only for selection (v0.12, D8) **[decision]** |
 | Degree-2 polynomial kernel SVM | scale, C | degree 2 (LR120) |
 | Gaussian twin SVM | C (s is inherited from the tuned quantum kernel it shadows; G is fixed by the circuit) | G from § 4.3 |
-| DR arms | **not tuned**: fixed in `experiments/c1/config/dr_arms.yaml`, every value sourced (kernel-PCA γ by the median heuristic; UMAP n_neighbors = 15, min_dist = 0.1; the autoencoder as in § 4.4.1; random projection and feature selection as in § 4.1) | tuning DR would add a fifth factor; DR sensitivity is block S2 |
+| DR arms | **not tuned**: fixed in `experiments/c1/config/dr_arms.yaml`, every value sourced (kernel-PCA γ by the median heuristic; UMAP n_neighbors = 15, min_dist = 0.1; NCA with at most 500 iterations (v0.13) and FastICA with at most 1 000; the autoencoder as in § 4.4.1; random projection and feature selection as in § 4.1) | tuning DR would add a fifth factor; DR sensitivity is block S2 |
 
 #### 4.4.1 Autoencoder settings (fixed 2026-11-18 from the reference papers)
 
@@ -430,7 +460,7 @@ E1, E2 and E3 are left out: under local (single-qubit) noise a product state sta
 ## 5. Datasets (decision 24)
 
 **Why 26 datasets.** The dataset is the unit across which H3 must generalise.
-* The power simulation (§ 7.1) shows that 4 datasets cannot support the pooled equivalence test, while about 26 can when the gap varies by up to about 1.5 points between datasets.
+* The power simulation (§ 7.1) shows that 4 datasets cannot support the pooled H3 test, while about 26 can when the gap varies by up to about 1.5 points between datasets.
 * Bowles et al. 2024 (LR130) and Schnabel & Roth 2025 (LR133) show that conclusions change with the dataset pool.
 * A 2026 bioRxiv study found a +0.032 quantum edge for UMAP under repeated CV that reversed to −0.030 on 10 independently generated datasets (recency search 2026-11-17; not in the library).
 
@@ -509,11 +539,13 @@ Stage-local metrics never select a winner. DR metric classes do not match how me
   * off-diagonal kernel variance Var_D[K], as a concentration check (Thanasilp 2024, LR117).
 * **Mechanistic diagnostics (pre-registered; computed on the training Gram matrices of the tuned models):**
   * the **geometric difference** g(K_C‖K_Q) = √‖√K_Q · K_C⁻¹ · √K_Q‖_∞, with both matrices trace-normalised to N, between the tuned RBF kernel and each tuned quantum kernel (Huang et al. 2021, LR036, eq. 5). A small g means the classical model's complexity bound is at least as good (LR036, eq. 6). K_C is regularised with a ridge of 1e-6·N before inversion **[decision]**;
-  * the Frobenius distance between K_C and K_Q, the largest eigenvalue η_max of K_Q, and the bandwidth regime (small / intermediate / large), as defined and used by Flórez-Ablan et al. 2025 (LR120);
+  * the Frobenius distance ‖K_C − K_Q‖_F / ‖K_Q‖_F (Flórez-Ablan et al. 2025, LR120, eq. 9), the largest eigenvalue η_max of K_Q, and the quantities LR120 uses to describe the bandwidth regimes (Var_D[K] and η_max, against the RBF and degree-2 polynomial kernels at the same s). No regime label is assigned: LR120 gives no threshold (v0.12);
+  * **(v0.12, D9)** g is also reported at ridges 10⁻⁸·N, 10⁻⁴·N and 10⁻²·N. On synthetic data it ran from 1 to 140 across these four, so the prediction of § 7.3 is read at the primary ridge with the others beside it;
   * the **shot count needed to resolve the kernel**, N_shots\* = ⌈0.25 / Var_D[K]⌉. This is the number of shots at which the standard error of a single kernel-entry estimate (at most 0.5/√shots) equals the spread of the kernel values **[decision]**. It makes visible the cost that the exact-statevector core hides (LR117: concentration is fatal only under finite shots).
 * **Resources:** qubits, depth and 2-qubit gates (logical), plus the classical DR wall-clock and memory reported **separately** (§ B.2 family 4).
   * **Compute accounting (v0.10):** every pipeline stage (data loading, split, preprocessing, DR fit and transform, preservation metrics, each classical, surrogate and quantum tuning run, identity check, kernel diagnostics) records wall time, CPU time, CPU efficiency and its own peak memory. Quantum kernel construction (simulation) is timed apart from model fitting, so the cost of the quantum stage is never mixed with that of the classifier or the DR. Each task also records the hardware it ran on and its totals over all attempts, including attempts stopped by the queue's time limit **[decision]**.
 * **Stability:** Kendall's τ of the DR-arm ordering between seeds (Huang 2022, LR009; Kobak & Berens 2019, LR028), and the same for the encoding and model orderings.
+* **Records by stage (v0.12).** Each row also keeps: the data source and hashes of the data, the preprocessed matrix and the reduced features; the DR arm's own report (selected columns, spectrum, epochs, iterations, convergence) and its warnings; the encoding's phase convention and a classical-by-construction flag; the class-K metrics for the RBF, polynomial and twin kernels as well as the quantum ones, the negative eigenvalue mass (the degree-2 polynomial is not positive semi-definite), and how close each twin is to the kernel it shadows (CKA, distance); training, validation and test scores and predictions; support vectors and solver iterations; per tuning trial, the training score and, for kernel models, Var_D[K] and η_max; configuration hash and git commit. A metric that fails is named in `diag_error` and loses only itself.
 
 ---
 
@@ -523,30 +555,32 @@ Stage-local metrics never select a winner. DR metric classes do not match how me
 
 * One observation = the test balanced accuracy for one (dataset, seed, cell).
 * A seed changes the split, the N_train subsample, the DR randomness (ICA, UMAP, AE) and the tuning draws together.
-* **Seeds (decision 25, made adaptive in v0.5).** The core seed count n_core is set by the pilot through a rule fixed now. The pilot estimates the seed-level SD of Δ, σ̂_seed, on its two datasets, and n_core is the smallest of {10, 20, 30} with power ≥ 0.8 at σ_dataset = 1 point:
+* **Seeds (decision 25, made adaptive in v0.5).** The core seed count n_core is set by the pilot through a rule fixed now. The pilot estimates the seed-level SD of Δ on its two datasets over 8 seeds (14 degrees of freedom), and n_core is the smallest of {10, 20, 30} with power ≥ 0.8 at σ_dataset = 1 point. **(v0.12, D6)** The rule is applied to the **80 % upper confidence bound** of that SD, and power is that of the confirmatory H3 test at the strictest Holm level (α = 0.05/3). The thresholds are unchanged:
 
-  | Pilot σ̂_seed of Δ | n_core | Power at 26 datasets, δ = 1, σ_dataset = 1 |
+  | 80 % upper bound of the pilot σ̂_seed of Δ | n_core | Power at 26 datasets, δ = 1, σ_dataset = 1, true gap 0 |
   |---|---:|---:|
-  | ≤ 4 points | 10 | 0.83–0.94 |
-  | 4–5.5 points | 20 | 0.89–0.96 |
-  | > 5.5 points | 30 | ≥ 0.79 at 7.4 points |
+  | ≤ 4 points | 10 | 0.81–0.99 |
+  | 4–5.5 points | 20 | 0.83–0.90 |
+  | > 5.5 points | 30 | 0.88 at 6 points; 0.78 at 7.4 points |
 
   * The 5 primary datasets (credit-card, Fashion-MNIST, Bioresponse, hidden-manifold m = 4 and m = 12) always get n_core + 10 seeds.
   * The variance decomposition and the pooled H3 test use seeds 1…n_core on all 26 datasets, so the design stays balanced.
   * The extra seeds on the primary datasets feed only the per-dataset and per-cell analyses.
   * Basis for the planning values: Mancilla & Pere's fold SDs of balanced accuracy, 1.30–7.37 points (LR051, Tables 3 and A1–A4). These are SDs of single-model scores; the SD of a *paired* gap Δ may be smaller, so the rule is conservative.
-* **Why the dataset count matters more than the seed count.** Power simulation for the pooled H3 equivalence test (`experiments/c1/analysis/power_h3.py`). Planning values: seed and cell SDs of 3 points (the adaptive rule above covers larger values). Power when the true gap is 0:
+* **Why the dataset count matters more than the seed count.** Power simulation of the H3 test (`qfront.power`). Planning values: seed and cell SDs of 3 points (the adaptive rule above covers larger values). Power when the true gap is 0, for the v0.12 confirmatory test (mean Δ < +δ at α = 0.05/3):
 
   | Design | σ_dataset = 1 pt | σ_dataset = 2 pt |
   |---|---:|---:|
-  | 4 datasets, 10 seeds, δ = 1 | 0.07 | 0.01 |
-  | 4 datasets, 20 seeds, δ = 1 | 0.11 | 0.02 |
-  | 16 datasets, 10 seeds, δ = 1 | 0.72 | 0.13 |
-  | **26 datasets, 10 seeds, δ = 1 (chosen)** | **0.95** | **0.45** |
-  | 26 datasets, 10 seeds, δ = 0.5 | 0.15 | 0.00 |
+  | 4 datasets, 10 seeds, δ = 1 | 0.13 | 0.07 |
+  | 4 datasets, 20 seeds, δ = 1 | 0.15 | 0.07 |
+  | 16 datasets, 10 seeds, δ = 1 | 0.70 | 0.33 |
+  | **26 datasets, 10 seeds, δ = 1 (chosen)** | **0.92** | **0.53** |
+  | 26 datasets, 10 seeds, δ = 0.5 | 0.35 | 0.15 |
 
-  With 4 datasets, H3 cannot be tested at all, which is why v0.3's 4-dataset design was replaced. The between-dataset spread σ_dataset is unknown. If it turns out near 2 points, the honest result is "inconclusive", and § 7.3 reports it as such.
-* **Per-cell tests.** With n seeds, the smallest one-sided Wilcoxon p is 1/2ⁿ: 0.001 at n = 10 and about 1e-6 at n = 20. At 20 seeds, per-cell results on the primary datasets can survive BH-FDR.
+  The probability of also calling the two *equivalent* (90 % CI inside ±δ) is lower: 0.95 at σ_dataset = 1 and 0.45 at 2 without a multiplicity adjustment.
+
+  With 4 datasets, H3 cannot be tested, which is why v0.3's 4-dataset design was replaced. The between-dataset spread σ_dataset is unknown. If it turns out near 2 points, an "inconclusive" result is likely, and § 7.3 reports it as such.
+* **Per-cell tests.** With n seeds, the smallest one-sided Wilcoxon p is 1/2ⁿ: 0.001 at n = 10 and about 1e-6 at n = 20. At 20 seeds, per-cell results on the primary datasets can survive BH-FDR. Seeds re-split the same data, so their test sets overlap and these p-values are optimistic: they are descriptive.
 * Observations within a (dataset, seed) share a split and are therefore correlated. Every model below includes seed within dataset.
 
 ### 7.2 H1: variance decomposition
@@ -555,16 +589,20 @@ Stage-local metrics never select a winner. DR metric classes do not match how me
   * score ~ DR × R × Enc × QModel, with interactions up to 3-way and the 4-way pooled into the residual;
   * + Dataset + Dataset × {each main effect} + Seed(Dataset).
 * **Fit.** On the 384-cell core block, seeds 1–10 of all 26 datasets together. Repeated per dataset as a sensitivity check (with all 20 seeds on the primary datasets).
-* **Effect size.** ω² for each term, plus the raw share of the sum of squares (unique, because the design is balanced).
-* **Uncertainty.** Two bootstraps, B = 2 000 each, for every ω² and for ω²(DR) − ω²(Enc):
-  * **two-stage** (resample datasets, then seeds within each): the interval that generalises beyond these 26 datasets, and the one the H1 decision uses;
-  * seeds within datasets only: the interval conditional on these datasets, reported beside it.
+* **Effect size (v0.12, D1).** ω² of a term T = (SS_T − df_T·MS_err) / (SS_within + MS_res), where SS_within = SS_total − SS_Dataset − SS_Seed(Dataset) is the variation among pipelines inside one (dataset, seed), and MS_err is the mean square of **Dataset × T** for the four main effects and DR × R (otherwise the residual). Datasets are what a claim generalises over; with the residual as MS_err, the 8-level DR factor gains share over the 6-level encoding factor from dataset-specific noise alone (§ 0.14). ω² against SS_total and the raw share of the sum of squares are reported beside it. The model also includes Dataset × DR × R (needed by § 7.4).
+* **Test of H1 (v0.12, D2).** Delete-one-dataset **jackknife** of ω²(DR) − ω²(Enc): from the pseudo-values, a one-sided t-test with (datasets − 1) degrees of freedom and a 95 % interval. Datasets are the units, so the test generalises beyond these 26.
+  * Chosen by simulation before any data (`qfront-bench/analysis/calibrate.py`; 26 datasets, 3 seeds, 4 000 replicates per null scenario). At α = 0.05 it rejected a true null in at most **6.3 %** of replicates (2.7 % at α = 0.0167), the worst case being a much noisier dataset × encoding interaction; in the other scenarios at most 5.3 %. Power was 0.99 for DR and encoding effects of 2 and 1 points.
+  * In the same scenarios (400 replicates), the two-stage bootstrap's percentile interval of v0.11 rejected in up to 13 %, its bias-corrected form in up to 11 %, and the percentile rule with the residual as error term in 99.5 %.
+* **Uncertainty reported beside it.** Two bootstraps, B = 2 000 each, as percentile intervals for every ω² and for ω²(DR) − ω²(Enc):
+  * two-stage (resample datasets, then seeds within each);
+  * seeds within datasets only: conditional on these datasets.
 * **Robustness.**
   * Repeat on logit(balanced accuracy), because the outcome is bounded.
   * Repeat with a functional-ANOVA split of the cell-mean table (Hutter et al. 2014, the method Schnabel & Roth 2025, LR133, used through Optuna for QKM hyperparameter importance). For a balanced design it should agree with ANOVA, and any disagreement is reported.
   * Repeat restricted to the simulated encodings (E2′, E5 and E6), to show how much of the "encoding" share is classical kernel choice (§ 4.3).
+  * **Repeat without random projection (v0.11.1).** A deliberately uninformed arm adds between-arm variance and so raises ω²(DR). H1 is called robust only if the decision is the same with and without it. The primary H1 model is the 8-arm one until the supervisor decides otherwise **[decision, open]**.
   * Repeat on the six v0.10 DR arms only, so that the H1 result can be compared with a design without the null and selection arms.
-* **Decision.** H1 is supported if the two-stage CI of ω²(DR) − ω²(Enc) lies above 0 (Holm-adjusted, § 7.5). The interaction shares (DR × Enc, R × Enc) are reported whatever the outcome.
+* **Decision (v0.12, D2).** H1 is supported if the one-sided jackknife p-value for ω²(DR) − ω²(Enc) ≤ 0, Holm-adjusted (§ 7.5), is at most 0.05. The interaction shares (DR × Enc, R × Enc) are reported whatever the outcome.
 
 ### 7.3 H3: quantum vs matched classical
 
@@ -573,6 +611,7 @@ Stage-local metrics never select a winner. DR metric classes do not match how me
 * Q = test score of the quantum model (over Enc × QModel, 12 options) with the best **validation** score;
 * C\* = test score of the classical model (over C0–C2) with the best **validation** score;
 * Δ = Q − C\*.
+* **Ties (v0.12, D4):** when several options share the best validation score, their test scores are averaged. Row order never decides.
 
 Giving the quantum side 12 options (6 encodings × 2 models) against 3 favours it. That is deliberate: it is the conservative direction for a claim of "no advantage". Per-encoding gaps are also reported.
 
@@ -580,13 +619,14 @@ Giving the quantum side 12 options (6 encodings × 2 models) against 3 favours i
 
 * **Primary interval:** average Δ over cells and seeds within each dataset, then a t-interval over the 26 dataset means (df = 25). In this balanced design it equals the intercept interval of the mixed model Δ ~ 1 + (1 | Dataset) + (1 | Dataset:Seed), and it is exactly what `power_h3.py` simulates.
   * Confirmation: that mixed model, fitted on seeds 1…n_core of all 26 datasets, with Kenward–Roger degrees of freedom; and a fixed-dataset fit as a sensitivity check.
-* Equivalence margin **δ = 1 percentage point of balanced accuracy (decision 22)**. The same interval is also reported against δ = 0.5 and δ = 2 as pre-registered sensitivity margins; the decision uses δ = 1 only.
-* **Decision:**
-  * the 90 % CI of the intercept Δ̄ lies inside (−δ, +δ): **equivalent** (H3 supported);
-  * it lies below −δ: **classical better** (H3 supported);
-  * it lies above +δ: a **quantum gain** (H3 rejected; go to the audit);
-  * otherwise: **inconclusive**, reported as such.
-* The 90 % CI is the standard two one-sided tests (TOST) at α = 0.05.
+* Margin **δ = 1 percentage point of balanced accuracy (decision 22)**. The same analysis is reported at δ = 0.5 and δ = 2 as pre-registered sensitivity margins; the decision uses δ = 1 only.
+* **Confirmatory test (v0.12, D3):** one-sided t-test of H₀: Δ̄ ≥ +δ against Δ̄ < +δ; its p-value enters the Holm adjustment (§ 7.5). Rejecting H₀ **supports H3**: the quantum stage gains less than δ.
+* **Label of a supported result**, from the 90 % CI (the two one-sided tests, TOST, at α = 0.05):
+  * inside (−δ, +δ): **equivalent**;
+  * below −δ: **classical better**;
+  * reaching below −δ but not entirely: **no quantum gain beyond δ, direction undetermined**.
+* **If H₀ is not rejected:** a 90 % CI above +δ is a **quantum gain** (H3 rejected; go to the audit); otherwise **inconclusive**, reported as such.
+* The Holm-adjusted interval is reported beside the 90 % interval.
 
 **Secondary gap on the simulated encodings.** Δ_sim uses Q restricted to E2′, E5 and E6 (6 options), because the best of all 12 options can be a classical-by-construction kernel. It is tested the same way and reported beside the primary result.
 
@@ -595,11 +635,16 @@ Giving the quantum side 12 options (6 encodings × 2 models) against 3 favours i
 * Per-cell mean Δ with 95 % CIs, shown as a DR × R heat map per dataset.
 * Per-cell one-sided Wilcoxon (Q > C\*) with BH-FDR at q = 0.05 across all cells, reported knowing its power floor (§ 7.1).
 * Per-seed McNemar tests on the shared test set (as in LR148).
-* **Bayesian signed-rank test (v0.11)** on the 26 dataset-mean Δ, with a region of practical equivalence (rope) of ±δ (Benavoli et al. 2017, LR155). It reports P(classical better), P(practically equivalent) and P(quantum better). Their worked examples use a rope of ±0.01 on accuracy, which equals δ here. The TOST of the primary test stays the decision; the Bayesian result is reported beside it, and any disagreement is discussed.
+* **Bayesian signed-rank test (v0.11)** on the 26 dataset-mean Δ, with a region of practical equivalence (rope) of ±δ (Benavoli et al. 2017, LR155). It reports P(classical better), P(practically equivalent) and P(quantum better). Their worked examples use a rope of ±0.01 on accuracy, which equals δ here. The primary test above stays the decision; the Bayesian result is reported beside it, and any disagreement is discussed.
+
+**Sensitivity analyses on the datasets (v0.11.1, descriptive).** v0.12 adds imputation of failed cells at chance level (§ 7.5).
+
+* *Related datasets.* jm1, kc1, kc2, pc1, pc3 and pc4 are software-defect datasets, so the 26 are not independent and the real power is below § 7.1's. H3 and H1 are repeated with these six averaged into one family.
+* *Near-chance datasets.* Where no model beats chance, Δ ≈ 0 carries no information and favours equivalence. H3 is repeated on the (dataset, DR, R) cells where the mean validation balanced accuracy of C\* over seeds is at least 0.55 **[decision]**. Validation scores are used so that the test scores do not choose the cells.
 
 **Pre-registered mechanistic prediction (secondary).** Across quantum cells, Δ should increase with g(K_C‖K_Q): cells with g near 1 should not show Δ > δ (LR036, eq. 6). It is tested with the Spearman correlation between log g and the per-cell mean Δ. A large Δ at small g would point to an error in the pipeline and is investigated before anything is reported.
 
-**Why the test direction is fixed now.** Hashmi et al. 2026 (LR122) chose a one-sided test toward a classical advantage *after* seeing that every gap was negative. The equivalence test above has both directions fixed before any data.
+**Why the test direction is fixed now.** Hashmi et al. 2026 (LR122) chose a one-sided test toward a classical advantage *after* seeing that every gap was negative. The test above, its direction and its labels are fixed before any data.
 
 **Attribution audit** (after Gillani et al. 2026, LR148), run in every cell where the per-cell mean Δ > δ. The gain must survive all four checks to count as *quantum-attributable*:
 
@@ -610,14 +655,18 @@ Giving the quantum side 12 options (6 encodings × 2 models) against 3 favours i
 
 ### 7.4 H4: DR × R
 
-* The ω² of DR × R comes from § 7.2. The decision threshold is 0.01, the conventional "small" effect for η²-type measures **[decision]**, fixed in § 1; the DR × R term's test is Holm-adjusted (§ 7.5).
+* The ω² of DR × R comes from § 7.2 (within-(dataset, seed) share). The decision threshold is 0.01, the conventional "small" effect for η²-type measures **[decision]**, fixed in § 1.
+* **Test (v0.12, D2):** F = MS(DR × R) / MS(Dataset × DR × R), with the **Greenhouse–Geisser** correction; the corrected p-value is Holm-adjusted (§ 7.5). In simulation without any DR × R effect, the uncorrected F rejects at α = 0.05 in 14–19 % of replicates when one DR arm is 4–10 times noisier across datasets than the others; the corrected test in 4 %.
+* **H4 is supported** when the adjusted test passes, ω² ≥ 0.01 and the rank change below occurs on at least 2 datasets.
 * **Best-arm-by-R curves** per dataset, with seed CIs.
-* **Rank changes:** the number of R levels at which the top DR arm (mean over seeds) changes. This is counted only when the change exceeds the seed-level 95 % CI of the difference between the two arms.
+* **Rank changes:** pairs of R levels with a different top DR arm (mean over seeds, encodings and models). A change counts only when it holds in both directions beyond the seed-level 95 % CI of the paired difference: arm A above arm B at one R, and B above A at the other.
 * The R ∈ {32, 64} block (§ 4.6) extends the curves for the classical models, E1/E2 closed forms and E3, clearly marked.
 
 ### 7.5 Multiplicity, and things that are not allowed
 
-* **Multiplicity.** H1, H3 and H4 are the three confirmatory tests. Their p-values (for H3, the larger of the two TOST p-values) are Holm-adjusted at a familywise α = 0.05 **[decision]**. Everything else in § 7 is secondary or descriptive and says so.
+* **Multiplicity.** H1, H3 and H4 are the three confirmatory tests. Their p-values (H1: § 7.2; H3: the one-sided test of § 7.3; H4: § 7.4) are Holm-adjusted at a familywise α = 0.05 **[decision]**. Everything else in § 7 is secondary or descriptive and says so.
+* **Failed cells (v0.12, D5).** A failed cell is rerun (`qfront-campaign retry`). If it still fails: H1 and H4 use the datasets whose core array is complete, and H3 uses the (dataset, seed, DR, R) cells in which every quantum and classical option is available (**complete case**, primary); every analysis of H3 is repeated with failed options set to 0.5 (chance). Dropped datasets are named.
+* **Confirmatory only when complete.** `qfront-analyse` labels every result exploratory unless the campaign is the full core: 26 datasets, no missing cell, one configuration, one code commit, one set of package versions, identical reduced features within each cell, and n_core fixed.
 
 * No selecting datasets, seeds or DR settings after seeing results.
 * No reporting only the best cells.
@@ -643,12 +692,6 @@ Giving the quantum side 12 options (6 encodings × 2 models) against 3 favours i
    * Only log g has a pre-registered direction (§ 7.3). The others are exploratory, labelled so, and BH-FDR adjusted among themselves.
    * The purpose is to find which cheap, local measurement predicts a good front end.
 4. **Tuning budget.** The budget curves of § 11 are reported per model family, for the pilot.
-5. **Does tier W agree with the core?** (§ 10.1)
-   * Once the core has run, the level rankings from W are compared with those from the full core (all R, all 26 datasets). Two measures are reported, per factor:
-     * Kendall τ between the two rankings;
-     * the overlap of their top-3 levels.
-   * W's cells are a subset of the core's, so any disagreement comes only from what W leaves out: R = 16 and the 21 other datasets.
-   * In other words, it measures what a researcher loses by working on one machine.
 
 ---
 
@@ -683,7 +726,10 @@ These are protocol decisions; versions are pinned in a lock file at v1.0.
 * `umap-learn` (its `transform` places validation and test points; an implementation feature, not part of the UMAP paper); `openTSNE` for S4.
 * One YAML config per run. Results go to a long, tidy table, one row per (dataset, seed, DR, R, encoding, model, trial), with config hash, feature hash, wall-clock and resource counts.
 * Code and the results table are released with the thesis chapter.
-* **Implementation:** the git repository `qfront-bench/` (package `qfront`, "quantum front end"), started 2026-11-18. Layers L0–L7 of the v0.10 core are implemented (the v0.11 arms, encoding and metrics are not yet); the E2′ and E5 statevectors are verified against a gate-by-gate build and PennyLane, the E1, E2 and E3 closed forms against simulation, and the twin metric against Tekeli's one-layer closed form.
+* **Implementation:** the git repository `qfront-bench/` (package `qfront`, "quantum front end"), started 2026-11-18. Layers L0–L7 of the core and, from 2026-12-01, the analyses of §§ 7.2–7.6 (`qfront-analyse`, which writes a stage-by-stage report and a findings table) are implemented. The E2′, E5 and E6 statevectors are verified against PennyLane, the E1–E3 closed forms against simulation, the twin metric against Tekeli's one-layer closed form, the variance decomposition against least squares, and the decision rules by simulation (`analysis/calibrate.py`).
+* **Not implemented:** the attribution audit of § 7.3, the learning-curve and R ∈ {32, 64} blocks, S1–S6 and Phase II. **Never executed:** the UMAP arm (not installed on the development machine), the credit-card loader, and the GPU backend on a GPU. All must run in the pilot.
+* **GPU backend (v0.11.1).** E2′, E5 and E6 can be built with PyTorch in complex128 (`QFRONT_DEVICE=cuda`); NumPy stays the reference, with agreement to 1e-10 required by the tests. The tests have passed on PyTorch's CPU device; they must pass on the rented GPU before any data. Every row records its device.
+* **Saved per (task, R) (v0.11.1, extended in v0.12) [decision]:** split indices, labels, reduced features and scaler bounds; every tuning trial; training, validation and test predictions and scores of every tuned model; what each DR arm reports about its fit; Q_NX curves, fidelity histograms and kernel spectra; telemetry per step. The tuned train and test kernels are kept for the 5 primary datasets at seed 1 only, about 23 GB uncompressed; any other kernel can be rebuilt from the saved features and the tuned s and γ.
 
 ---
 
@@ -734,37 +780,42 @@ These are protocol decisions; versions are pinned in a lock file at v1.0.
 * Gram blocks are computed in batches.
 * Classical-by-construction kernels use their closed forms (§ 4.3).
 
-### 10.1 Workstation tier W (decision 28, added 2026-11-26)
+### 10.1 Rented cloud (decision 7, option d; proposed 2026-11-30)
 
-**Why.** Most researchers who need to choose a classical front end do not have an HPC allocation. Almost all of the cost of § 10 is one term, the 16-qubit E5 and E6 statevectors. Below 16 qubits the same cells are cheap. Tier W is the part of the design that one machine can run, defined before any data.
+**Why a GPU.** The dominant work is the 16-qubit fidelity matrix products, which are dense and regular. Counted from the design at n_core = 20 (26 × 20 + 5 × 10 = 570 pairs, 4 560 tasks, 182 400 builds of E5 and E6), with one 1 000 × 1 000 and at most one 2 000 × 1 000 block per build plus the test blocks, they are ≈ 306 × 10¹⁵ floating-point operations. At an *assumed* 5 TFLOP/s in double precision on one NVIDIA A100 this is ≈ 17 hours. State building, the RDMs and transfers come on top and have not been measured on a GPU: **50–200 GPU-hours** is the planning range. 10 seeds is 0.54 × and 30 seeds 1.46 × these figures.
 
-**What W runs.**
-* Factors: all DR arms × R ∈ {2, 4, 8} × all encodings × both quantum models, plus the classical comparators and surrogates. This means at most 8 qubits for E1, E5 and E6.
-* Datasets and seeds: the 5 primary datasets × the 10 core seeds (50 pairs instead of 310).
-* Everything else is the core's, unchanged: N_train, splits (§ 3), tuning (T, ranges, § 4.4), state construction and precision (complex128), and the metrics (§ 6).
-* A W cell is therefore computed exactly as the same core cell. Each result row carries `tier = W`, and W rows are never pooled with core rows.
-* Code: `configs/workstation.yaml` and `qfront-run-local` (a process pool in place of the Slurm array).
+**Method unchanged.** The A100 runs complex128 at full speed. A consumer card such as the RTX 4090 would need complex64, which would be a protocol change.
 
-**Measured cost** (one dataset only: hidden-manifold m = 4, 1 000 rows in each of train, validation and test; seed 1; R ∈ {2, 4, 8}; the 5 v0.10 encodings):
-* Machine: a laptop, AMD Ryzen 5 3500U, 4 cores / 8 threads, 13 GB RAM, no GPU, OpenBLAS, shared with other work.
-* One task at a time, 8 BLAS threads (2026-11-26): PCA 5.1 min, autoencoder 4.9 min, NCA 7.9 min. Peak memory 0.50, 0.75 and 0.50 GB. All 48 rows of each task were valid.
-* The same three tasks through `qfront-run-local --jobs 3` (2026-11-30): 19.0 min in total, 6.3 min per task, peak ≤ 0.6 GB per worker, all rows valid.
-* Extrapolation: 5 × 10 × 6 = 300 tasks at 6.3 min is ≈ 32 hours. **Planning figure: 2–4 days**, a guess for the larger datasets. Not timed: kernel PCA, FastICA, UMAP, the other four primary datasets, the v0.11 arms and E6.
+**Prices** (third-party pages read 2026-11-30, which partly disagree; before tax and storage; recheck on the day):
 
-**16 qubits on a workstation (not measured, not part of W).**
-* One E5 build (5 000 states and a 1 000 × 5 000 FQK block) was timed at 14 qubits only: 153 s in complex128, and 72 s with the Gram product in complex64. The load varied during and between the runs (state construction alone later took 38 s), so the two are not a precision comparison. 16 qubits has 4× the amplitudes.
-* Rough extrapolation: 1–2 hours per task and simulated encoding, so 2–4 weeks for 300 tasks.
-* The § 10 estimate counts the Gram product but not E5 state construction, which took most of the time here. The Toubkal pilot must time both.
-* Prototype, not adopted: E5 phases as one matrix product, in-place Walsh–Hadamard transform and complex64 output. State construction was 1.1× (12 qubits) and 2.4× (14 qubits) faster in single noisy runs; on 300 inputs the states differed by ≤ 3 × 10⁻⁸ and the FQK by ≤ 10⁻⁶.
+| Option | Price | Amount at 20 seeds | Cost |
+|---|---|---|---:|
+| A100 80 GB (RunPod) + own machine for the rest | $1.19–1.79 per hour | 50–200 GPU-h | $60–360 |
+| **A100 + rented CPU for the rest (proposed)** | + ≈ $0.051 per core-hour | + ≈ 2 000–5 000 core-h (guess) | **$160–620** |
+| CPU only, AWS c7a.48xlarge, on demand | $9.85 per hour, 192 cores | 60 000–72 000 core-h | $3 080–3 700 |
+| the same, spot (old quote) | ≈ $2.64–3.12 per hour | 313–375 h | ≈ $830–1 170 |
+| CPU only, Hetzner CCX63 | €1.368 per hour, 48 vCPU | 2 500–3 000 h | ≈ €3 420–4 100 |
+| Toubkal | allocation | as requested | 0 |
 
-**What W can and cannot claim.**
-* **Can:** descriptive results on the primary datasets: rankings and critical-difference diagrams (§ 7.6 item 1), Pareto fronts (item 2), stage-local metrics (item 3), and the per-cell Δ with its seed spread.
-* **Cannot:** the confirmatory H1–H3 tests, which need the 26 datasets and the power rule of § 7.1; and any claim about R = 16.
-* **Optional ranking pass:** all 26 datasets × 3 seeds at R ≤ 8. This gives critical-difference diagrams across datasets, but its power is below the § 7.1 rule, so it is reported as descriptive.
+The CPU-only rows use the § 10 estimate, which includes a margin of about 3 but leaves out E5 state construction; they are uncertain in both directions.
+
+**Beyond the core** (low confidence): the pilot (8 seeds from v0.12), under $40; Phase II, ≈ 72 000 builds on 8-qubit density matrices (arrays the size of a 16-qubit state) plus channel simulation, $50–350; S1–S3 and R ∈ {32, 64}, untimed; S4–S6, not specified enough to price.
+
+**Go / no-go.** Before production money is spent, `scripts/bench_cloud.py` is run on the rented machine (2–5 hours, about $10). It times E5 and E6 builds and one complete task and prints the cost per seed count. If the core and pilot come out above **$1 000**, the rented GPU is dropped and spot CPU and Toubkal are compared. Spending is capped with prepaid credit. `qfront-run-local` resumes at the first unfinished R, so an interrupted machine loses at most one R per running task.
+
+### 10.2 Tier W: smoke test on one machine
+
+`configs/workstation.yaml` (R ≤ 8, 5 primary datasets) exercises the whole code path on a laptop. It supports no result of the study.
+
+**Measured** (laptop: AMD Ryzen 5 3500U, 4 cores / 8 threads, 13 GB RAM, no GPU, shared with other work; hidden-manifold m = 4, seed 1, R ≤ 8, the v0.10 encodings):
+* One task at a time with 8 BLAS threads (2026-11-26): PCA 5.1 min, autoencoder 4.9 min, NCA 7.9 min; peak memory 0.50, 0.75 and 0.50 GB.
+* Three tasks in parallel, one thread each (2026-11-30): 19.0 min in total.
+* v0.11 code, all 6 encodings, every § 6 metric and artefact, two tasks in parallel (2026-11-30): mutual information 15.5 min, random projection 16.6 min, ≈ 0.45 CPU-hours each, peak 0.86 GB, 57 of 57 rows valid in each. At 4 560 tasks this alone is ≈ 2 050 CPU-hours for R ≤ 8 on this slow CPU, inside § 10.1's guess. Saved files per task: ≈ 1 MB, plus ≈ 240 MB of kernels where kernels are kept.
+* E5 at 14 qubits, 5 000 states and a 1 000 × 5 000 block: 153 s in complex128, in one run under load, most of it in state construction. The § 10 estimate counts the Gram product only.
 
 ## 11. Pilot (before freezing v1.0)
 
-Run **on Toubkal**, on the credit-card dataset plus one large CC18 task (Bioresponse), with 3 seeds. **Pilot data are not reused** in the final analysis.
+Run **on Toubkal**, on the credit-card dataset plus one large CC18 task (Bioresponse), with 8 seeds (101–108). **Pilot data are not reused** in the final analysis.
 
 1. **Replication of Mancilla & Pere 2022 (LR051), using their own design** (read in full 2026-11-17):
    * 1 000-row subsample of the credit-card data, 800 train / 200 test, 10-fold CV;
@@ -779,15 +830,15 @@ Run **on Toubkal**, on the credit-card dataset plus one large CC18 task (Bioresp
    * The replication also re-runs their classical baselines *with* balanced class weights. In their Table 2, logistic regression and SVM predicted only the majority class (BA 50 %), which is the failure the class-weight rule in § 3 prevents.
    * A failed replication is investigated and documented before going further.
 2. **Identity checks:** the E1, E2 and E3 closed forms against simulation; the E5 Gaussian-twin metric G against the L = 1 closed form M = I + π²Q when the circuit is cut to one layer (§ 4.3).
-3. **Core slice:** {PCA, NCA, UMAP} × {2, 8, 16} × {E1, E5, E6} × {FQK, PQK}, plus C0–C2: 2 datasets × 3 seeds × 3 DR arms = 54 tasks. E6 is in the slice because it now carries half of the dominant cost (§ 10).
+3. **Core slice:** {PCA, NCA, UMAP} × {2, 8, 16} × {E1, E5, E6} × {FQK, PQK}, plus C0–C2: 2 datasets × 8 seeds × 3 DR arms = 48 tasks. The seeds are **101–108**, which no core run uses, so no pilot split or draw recurs in the study (v0.12). E6 is in the slice because it now carries half of the dominant cost (§ 10).
    * Because the slice omits R = 4, E2, E2′, E3 and three DR arms, full-task times are extrapolated conservatively **[decision]**: a missing R takes the cost of the next larger measured R; E2 and E3 take E1's cost (closed forms); E2′ takes E5's (simulated on fewer qubits). Kernel PCA, FastICA, the autoencoder, random projection and feature selection are **not covered** by the slice; their fit time is checked separately, on one seed of Bioresponse at R = 16, before the time limit is fixed.
 4. **The pilot fixes, each by a rule stated now:**
 
    | Value | Rule |
    |---|---|
-   | Core seed count n_core | the seed-level SD of Δ, pooled over the two pilot datasets, mapped to 10, 20 or 30 seeds by § 7.1; power is recomputed with the measured seed- and cell-level SDs (the between-dataset SD cannot be estimated from two datasets) |
+   | Core seed count n_core | the 80 % upper bound of the seed-level SD of Δ, pooled over the two pilot datasets, mapped to 10, 20 or 30 seeds by § 7.1; power is recomputed with that bound and the measured cell-level SD (the between-dataset SD cannot be estimated from two datasets) |
    | Tuning ranges of s, C and γ | a parameter whose tuned value lies within 5 % (log scale) of either end of its range in more than 10 % of cells has its range widened before v1.0 **[decision]** |
-   | Trials per model, T = 20 | The pilot runs **2T = 40 trials** per model and records each trial's validation **and test** balanced accuracy. Pilot data are never reused, so scoring the pilot test set per trial is allowed. For each tuning run, the expected test balanced accuracy of the validation-best trial among n random trials is computed exactly for n = 1…40. This is the U-form of Dodge et al. 2021 (LR157), which averages over all n-subsets of the 40 trials; V_n^B is reported beside it. Sorted by validation score, the trial ranked i of 40 is the validation-best of a random n-subset with probability C(i−1, n−1)/C(40, n), and ties share it. **Rule:** T is doubled to 40 for every model alike if, for any model family that can define Q or C\*, the mean expected-test gain from n = 20 to n = 40 exceeds **δ/4 = 0.25 points** **[decision]**. Under-tuning biases Δ by the *difference* of the two sides' gains, and δ/4 keeps that bias within a quarter of the margin. The curves are reported (§ 7.6). Pilot timings are rescaled to the chosen T. The v0.10 rule was replaced because it cannot fire (§ 0.12) |
+   | Trials per model, T = 20 | The pilot runs **2T = 40 trials** per model and records each trial's validation **and test** balanced accuracy. Pilot data are never reused, so scoring the pilot test set per trial is allowed. For each tuning run, the expected test balanced accuracy of the validation-best trial among n random trials is computed exactly for n = 1…40. This is the U-form of Dodge et al. 2021 (LR157), which averages over all n-subsets of the 40 trials; V_n^B is reported beside it. Sorted by validation score, the trial ranked i of 40 is the validation-best of a random n-subset with probability C(i−1, n−1)/C(40, n), and ties share it. **(v0.12, D7)** For the families with a fixed first trial (quantum kernels, RBF-SVM), the expectation is over that trial plus n − 1 of the others. **Rule:** T is doubled to 40 for every model alike if, for any model family that can define Q or C\*, the mean expected-test gain from n = 20 to n = 40 exceeds **δ/4 = 0.25 points** **[decision]**. Under-tuning biases Δ by the *difference* of the two sides' gains, and δ/4 keeps that bias within a quarter of the margin. The curves are reported (§ 7.6). Pilot timings are rescaled to the chosen T. The v0.10 rule was replaced because it cannot fire (§ 0.12) |
    | Whether N_train = 1 000 fits | from the extrapolated full-task time; tasks resume after the queue's time limit, so a long task costs core-hours but does not fail |
    | Per-task time limit | 1.5 × the longest extrapolated task, at most the 24 h queue limit less 10 min **[decision]** |
    | Per-task memory | 1.25 × the largest measured peak, at least 16 GB **[decision]** |
@@ -815,9 +866,13 @@ Each decision below was put to the supervisor with its options and the recommend
 
 **Decision 7 (open, 2026-11-26): compute for the v0.11 scope.** Adding random projection, feature selection and E6 (§ 0.12) raises the estimate to ≈ 60 000–72 000 core-hours at n_core = 20 (§ 10). The options are (a) a top-up, (b) a secondary block S8 on the 5 primary datasets, or (c) cutting N_train or seeds. It is decided after the pilot measures E6.
 
-**Decision 28 (2026-11-26, proposed): workstation tier W.** A pre-registered subset that runs on one machine: R ≤ 8, the 5 primary datasets and 10 seeds, everything else as in the core (§ 10.1). It is descriptive only. It does not replace the core, and it gives a usable result if the allocation is late or cut. Needs the supervisor's confirmation at G1.
+**Decision 7, option (d) (2026-11-30, proposed): rented GPU** for the simulated encodings, with a CPU server or an own machine for the rest, under the go / no-go of § 10.1. It keeps the v0.11 design whole. It needs a budget (proposed ceiling: $1 000 for core, pilot and Phase II together) and the supervisor's confirmation.
 
-**Still open:** the Toubkal grant itself, hardware access for C5, decision 7, and confirming decision 28.
+**Decision 28 (2026-11-26) withdrawn 2026-11-30:** tier W is a smoke test, not a tier of the study (§ 0.13).
+
+**Decisions D1–D9 (2026-12-01, proposed):** the statistical and tuning rules of § 0.14. They are implemented as proposed and need the supervisor's confirmation before the pilot.
+
+**Still open:** the Toubkal grant itself, hardware access for C5, decision 7, D1–D9, and whether the primary H1 model includes random projection (§ 7.2).
 
 ## 13. Gates and order of work
 
@@ -898,7 +953,10 @@ Any change after v1.0 is logged here with its date, the reason, and whether it h
 | Toubkal allocation (≈ 27 000 core-hours requested) | **open** (grant pending) |
 | Pilot values on Toubkal (T, s grid, timings, SDs for the power script) | **open (G2, § 11)** |
 | Stage review: alternative methods and metric classes per stage | **done 2026-11-26** (`13_stage_methods_metrics_review.md`; § 0.12) |
-| v0.11 additions (random projection, feature selection, E6, class-S/E metrics, § 7.6 analyses, budget rule) | **specified 2026-11-26**; not yet implemented in `qfront-bench` |
+| v0.11 additions (random projection, feature selection, E6, class-S/E metrics, § 7.6 analyses, budget rule) | **implemented** 2026-11-30 and 2026-12-01 |
+| Implementation review: code against protocol, analysis code, calibration of the tests | **done 2026-12-01** (`14_implementation_review.md`) |
+| Decisions D1–D9 (§ 0.14) | **open**: supervisor to confirm |
+| UMAP arm, credit-card loader, GPU backend executed | **open** (pilot) |
 | Decision 7: compute for the v0.11 scope (§ 10) | **open**: supervisor to choose (a), (b) or (c) after the pilot timings |
 | Add Demšar 2006, Benavoli et al. 2017, Dodge et al. 2019 and 2021 to the library | **done 2026-11-26** (LR154–LR157) |
 | Read Lee & Verleysen 2009 (LR124) for the co-ranking formulas | **done 2026-11-26** (Secs. 2–4; authors and DOI corrected in the library, `QUALITY_AUDIT.md` § 17) |

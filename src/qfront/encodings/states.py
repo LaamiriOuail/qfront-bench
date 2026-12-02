@@ -7,17 +7,18 @@ Conventions:
     RY(t) = exp(-i t Y / 2), RZ(t) = exp(-i t Z / 2), P(phi) = diag(1, e^{i phi}).
     Qubit 0 is the most significant bit of the basis index; Z|b> = (-1)^b |b>.
 
-Qubit counts: E1 R, E2 R/2, E2p R/2, E3 log2(R) + 1, E5 R.
+Qubit counts: E1 R, E2 R/2, E2p R/2, E3 log2(R) + 1, E5 R, E6 R.
 """
 from __future__ import annotations
 
 import numpy as np
 
 CDTYPE = np.complex128
+E6_LAYERS = 3          # protocol section 4.2 [decision]
 
 
 def n_qubits(encoding: str, R: int) -> int:
-    if encoding in ("E1", "E5"):
+    if encoding in ("E1", "E5", "E6"):
         return R
     if encoding in ("E2", "E2p"):
         return R // 2
@@ -70,6 +71,16 @@ def _z_signs(n: int) -> np.ndarray:
     """(2**n, n) matrix of Z eigenvalues z_i = (-1)^{b_i}, qubit 0 most significant."""
     b = (np.arange(2**n)[:, None] >> np.arange(n)[::-1]) & 1
     return 1 - 2 * b
+
+
+def cnot_ring_permutation(n: int) -> np.ndarray:
+    """Index array of the ring of CNOTs j -> j+1 mod n, applied in order (none for n = 1): psi -> psi[:, perm]."""
+    perm = np.arange(2**n)
+    for c in range(n if n > 1 else 0):
+        t = (c + 1) % n
+        idx = np.arange(2**n)
+        perm = perm[idx ^ (((idx >> (n - 1 - c)) & 1) << (n - 1 - t))]
+    return perm
 
 
 # ---------- encodings ----------
@@ -153,7 +164,23 @@ def e5(X: np.ndarray, s: float, layers: int = 2) -> np.ndarray:
     return psi
 
 
-ENCODERS = {"E1": e1, "E2": e2, "E2p": e2p, "E3": e3, "E5": e5}
+def e6(X: np.ndarray, s: float, layers: int = E6_LAYERS) -> np.ndarray:
+    """Angle re-uploading: L repetitions of [(x) RY(2 s x_i), CNOT ring] on |0> (LR035, LR038; L = 3 is a decision)."""
+    N, n = X.shape
+    a = s * X
+    c, sn = np.cos(a), np.sin(a)
+    U = np.stack([np.stack([c, -sn], -1), np.stack([sn, c], -1)], -2).astype(CDTYPE)
+    perm = cnot_ring_permutation(n)
+    psi = np.zeros((N, 2**n), dtype=CDTYPE)
+    psi[:, 0] = 1.0
+    for _ in range(layers):
+        for q in range(n):
+            psi = _apply_1q(psi, U[:, q], q, n)
+        psi = psi[:, perm]
+    return psi
+
+
+ENCODERS = {"E1": e1, "E2": e2, "E2p": e2p, "E3": e3, "E5": e5, "E6": e6}
 
 
 def encode(encoding: str, X: np.ndarray, s: float, batch: int | None = None) -> np.ndarray:

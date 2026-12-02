@@ -97,10 +97,11 @@ def test_init_pilot_slice(tmp_path, monkeypatch):
     cp.main(["init", "p", "--pilot"])
     r = tmp_path / "c" / "p"
     tasks = pd.read_csv(r / "tasks.csv")
-    assert len(tasks) == 2 * 3 * 3                                  # 2 datasets x 3 seeds x 3 DR arms
+    assert len(tasks) == 2 * 8 * 3                                  # 2 datasets x 8 pilot seeds x 3 DR arms
     assert set(tasks.dr) == {"pca", "nca", "umap"}
     snap = yaml.safe_load(open(r / "config_snapshot" / "phase1.yaml"))
-    assert snap["factors"]["R"] == [2, 8, 16] and snap["factors"]["encoding"] == ["E1", "E5"]
+    assert snap["factors"]["R"] == [2, 8, 16] and snap["factors"]["encoding"] == ["E1", "E5", "E6"]
+    assert snap["tuning"]["trials"] == 40 and snap["planned_trials"] == 20 and snap["pilot_test_scores"]
     assert snap["factors"]["quantum_model"] == ["fqk", "pqk"] and len(snap["factors"]["classical_model"]) == 3
     assert snap["slice"]["full_factors"]["R"] == [2, 4, 8, 16]
 
@@ -122,23 +123,37 @@ def test_full_task_estimate_scales_slice(tmp_path):
     for R, c in ((2, 1.0), (8, 4.0)):
         st += [{"step": "classical_tune", "R": R, "encoding": None, "wall_s": c},
                {"step": "quantum_tune", "R": R, "encoding": "E1", "wall_s": c},
-               {"step": "quantum_tune", "R": R, "encoding": "E5", "wall_s": 10 * c}]
+               {"step": "quantum_tune", "R": R, "encoding": "E5", "wall_s": 10 * c},
+               {"step": "kernel_diagnostics", "R": R, "encoding": None, "wall_s": 0.5}]   # classical kernel: R-level
     pd.DataFrame(st).to_parquet(d / "steps_1.parquet")
     e = pilot.full_task_estimate(tmp_path, cfg).iloc[0]
     # once 1; R=2: 1 + E1,E2,E3 at 1 + E2p,E5 at 10 = 24; R=4 and 8 use R=8: 2 x (4 + 3x4 + 2x40) = 192; R=16 -> 96
-    assert e.measured_s == 1 + 12 + 48 and e.full_task_estimate_s == 1 + 24 + 192 + 96
+    # plus the 0.5 s classical-kernel step once per full R (4)
+    assert e.measured_s == 1 + 12 + 48 + 1 and e.full_task_estimate_s == 1 + 24 + 192 + 96 + 4 * 0.5
 
 
-def test_trial_gains_flags_unfinished_tuning(tmp_path, monkeypatch):
+def test_expected_test_matches_brute_force():
+    from itertools import combinations
+    rng = np.random.default_rng(0)
+    v, t = rng.permutation(7) / 10, rng.random(7)
+    u = pilot.expected_test(v, t)
+    for n in range(1, 8):
+        brute = np.mean([t[max(c, key=lambda i: v[i])] for c in combinations(range(7), n)])
+        assert abs(u[n - 1] - brute) < 1e-12
+    assert abs(pilot.expected_test(v, t, biased=True)[0] - t.mean()) < 1e-12
+
+
+def test_trial_gains_uses_expected_test(tmp_path, monkeypatch):
     monkeypatch.setenv("QFRONT_CAMPAIGNS", str(tmp_path / "c"))
     d = tmp_path / "c" / "p" / "results" / "a__s1__pca" / "trials"
     d.mkdir(parents=True)
     rows = []
-    for t in range(20):
+    for t in range(40):
         base = dict(dataset="a", seed=1, dr="pca", R=2, trial=t)
-        rows.append({**base, "side": "classical", "model": "rbf_svm", "encoding": None, "val_ba": 0.70})
-        rows.append({**base, "side": "quantum", "model": "fqk", "encoding": "E5", "val_ba": 0.60 + 0.002 * t})
+        rows.append({**base, "side": "classical", "model": "rbf_svm", "encoding": None, "val_ba": 0.7, "test_ba": 0.7})
+        for side, m, e in (("quantum", "fqk", "E5"), ("surrogate", "twin", "E5")):
+            rows.append({**base, "side": side, "model": m, "encoding": e, "val_ba": 0.6 + 0.01 * t, "test_ba": 0.6 + 0.01 * t})
     pd.DataFrame(rows).to_parquet(d / "R2.parquet")
     g = pilot.trial_gains("p").set_index("family")
-    assert not g.loc["rbf_svm", "flag"] and g.loc["fqk/E5", "flag"]          # 2 pt gained after trial 10
-    assert abs(g.loc["fqk/E5", "median_gain_pt"] - 2.0) < 1e-6
+    assert not g.loc["rbf_svm", "flag"] and g.loc["fqk/E5", "flag"]
+    assert not g.loc["twin", "flag"]                                  # a surrogate cannot define Q or C*

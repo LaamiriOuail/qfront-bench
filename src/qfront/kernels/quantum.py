@@ -96,4 +96,4 @@ def pqk_closed(encoding: str, X: np.ndarray, Y: np.ndarray, s: float, gamma: flo
 
 
 CLOSED_FORM = {"E1", "E2", "E3"}      # FQK closed forms; E3's PQK uses its O(R)-sized state directly
-SIMULATED = {"E2p", "E5"}
+SIMULATED = {"E2p", "E5", "E6"}

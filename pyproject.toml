@@ -14,7 +14,7 @@ dependencies = [
   "pandas>=2.0",
   "pyarrow>=14",
   "pyyaml>=6.0",
-  "umap-learn>=0.5.5",
+  "umap-learn>=0.5.5,<0.7",          # 0.6 announces a different default layout in a later release
   "torch>=2.1",
   "ucimlrepo>=0.0.7",
   "psutil>=5.9",
@@ -30,10 +30,11 @@ dev = ["pytest>=7"]
 [project.scripts]
 qfront-make-tasks = "qfront.cli:make_tasks"
 qfront-run-task = "qfront.cli:run_task"
-qfront-run-local = "qfront.cli:run_local"
+qfront-run-local = "qfront.campaign:run_local_main"
 qfront-campaign = "qfront.campaign:main"
 qfront-replicate = "qfront.replication:main"
 qfront-pilot-report = "qfront.pilot:main"
+qfront-analyse = "qfront.analysis.run:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

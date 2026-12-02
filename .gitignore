@@ -10,3 +10,4 @@ results/
 logs/
 tasks*.csv
 *.parquet
+campaigns/

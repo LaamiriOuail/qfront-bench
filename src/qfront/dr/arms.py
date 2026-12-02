@@ -1,4 +1,4 @@
-"""L2 dimensionality reduction: the six core arms, none tuned (protocol section 4.4; configs/dr_arms.yaml).
+"""L2 dimensionality reduction: the eight core arms, none tuned (protocol section 4.4; configs/dr_arms.yaml).
 
 All arms expose fit(Z, y) / transform(Z) and are fitted on the training subsample only. No PCA pre-reduction
 precedes any arm (UMAP is not robust to it: Huang et al. 2022, LR009).
@@ -8,6 +8,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.spatial.distance import pdist
 from sklearn.decomposition import PCA, FastICA, KernelPCA
+from sklearn.feature_selection import mutual_info_classif
 from sklearn.neighbors import NeighborhoodComponentsAnalysis
 
 
@@ -24,10 +25,68 @@ class _SK:
     def transform(self, Z):
         return self.est.transform(Z)
 
+    def info(self) -> dict:
+        """What the fit itself reports (protocol section 6, per-stage records): scalars go into every result row,
+        arrays into R<R>_diagnostics.npz."""
+        return {}
+
+
+class RandomProjectionArm:                           # the null reduction (LR017; protocol section 4.1)
+    """Gaussian matrix with N(0, 1/R) entries, drawn once per (seed, R, D)."""
+
+    def __init__(self, R, seed):
+        self.R, self.seed = R, seed
+
+    def fit(self, Z, y=None):
+        self.W = np.random.default_rng(self.seed).normal(0.0, 1.0 / np.sqrt(self.R), (Z.shape[1], self.R))
+        return self
+
+    def transform(self, Z):
+        return Z @ self.W
+
+    def reconstruct(self, Z):
+        return (Z @ self.W) @ np.linalg.pinv(self.W)
+
+    def info(self):
+        return {"column_norms": np.linalg.norm(self.W, axis=0)}
+
+
+class MutualInfoArm:                                 # selection of columns (LR142, LR145, LR053; protocol section 4.1)
+    """The R columns with the largest estimated mutual information with the label (3 neighbours, decision).
+    Ties keep the column order, so the choice is deterministic given the seed."""
+
+    supervised = True
+
+    def __init__(self, R, seed):
+        self.R, self.seed = R, seed
+
+    def fit(self, Z, y):
+        mi = self.mi = mutual_info_classif(Z, y, n_neighbors=3, random_state=self.seed)
+        self.columns = np.argsort(-mi, kind="stable")[:self.R]
+        v = np.var(Z, axis=0)
+        self.retained_variance = float(v[self.columns].sum() / v.sum())
+        return self
+
+    def transform(self, Z):
+        return np.asarray(Z)[:, self.columns]
+
+    def info(self):
+        return {"columns": np.asarray(self.columns), "mutual_information": self.mi}
+
 
 class PCAArm(_SK):                                   # Cunningham & Ghahramani 2015 (LR005)
     def __init__(self, R, seed):
         super().__init__(PCA(n_components=R, svd_solver="full"))
+
+    @property
+    def retained_variance(self):
+        return float(self.est.explained_variance_ratio_.sum())
+
+    def reconstruct(self, Z):
+        return self.est.inverse_transform(self.est.transform(Z))
+
+    def info(self):
+        return {"explained_variance_ratio": self.est.explained_variance_ratio_}
 
 
 class KernelPCAArm:                                  # RBF, gamma by the median heuristic (decision)
@@ -43,17 +102,37 @@ class KernelPCAArm:                                  # RBF, gamma by the median 
     def transform(self, Z):
         return self.est.transform(Z)
 
+    def reconstruct(self, Z):
+        """Learned pre-image (protocol section 6, decision): a separate fit, so the DR timing is untouched."""
+        e = KernelPCA(n_components=self.R, kernel="rbf", gamma=self.gamma, random_state=self.seed,
+                      fit_inverse_transform=True).fit(self.est.X_fit_)
+        return e.inverse_transform(e.transform(Z))
+
+    def info(self):
+        return {"gamma": float(self.gamma), "eigenvalues": self.est.eigenvalues_}
+
+
+def _iterations(est) -> dict:
+    return {"n_iter": int(est.n_iter_), "converged": bool(est.n_iter_ < est.max_iter)}
+
 
 class ICAArm(_SK):                                   # FastICA, as in Alomari & Kumar 2023 (LR140)
     def __init__(self, R, seed):
         super().__init__(FastICA(n_components=R, whiten="unit-variance", random_state=seed, max_iter=1000))
+
+    def info(self):
+        return _iterations(self.est)
 
 
 class NCAArm(_SK):                                   # non-square d x D projection (Goldberger et al. 2004, LR149)
     supervised = True
 
     def __init__(self, R, seed):
-        super().__init__(NeighborhoodComponentsAnalysis(n_components=R, random_state=seed))
+        # max_iter 500: protocol v0.13 [decision]; the default 50 stopped many fits early
+        super().__init__(NeighborhoodComponentsAnalysis(n_components=R, random_state=seed, max_iter=500))
+
+    def info(self):
+        return _iterations(self.est)
 
 
 class UMAPArm:                                       # umap-learn transform() places validation/test points
@@ -68,6 +147,9 @@ class UMAPArm:                                       # umap-learn transform() pl
 
     def transform(self, Z):
         return self.est.transform(Z)
+
+    def info(self):
+        return {"n_neighbors": self.kw["n_neighbors"], "min_dist": self.kw["min_dist"]}
 
 
 def ae_widths(D: int, R: int) -> list[int]:
@@ -139,8 +221,8 @@ class AutoencoderArm:
                     break
         if best_state is None:
             raise RuntimeError("autoencoder hold-out loss was never finite (diverged or degenerate input)")
-        with torch.no_grad():
-            for p, q in zip(self.enc.parameters(), best_state[0]):
+        with torch.no_grad():                              # the best epoch's encoder and decoder
+            for p, q in zip(params, best_state[0] + best_state[1]):
                 p.copy_(q)
         self.epochs_run, self.holdout_mse = epoch + 1, best
         return self
@@ -151,9 +233,20 @@ class AutoencoderArm:
         with torch.no_grad():
             return self.enc(torch.from_numpy(np.asarray(Z, dtype=np.float32))).numpy().astype(float)
 
+    def info(self):
+        return {"epochs_run": int(self.epochs_run), "holdout_mse": float(self.holdout_mse),
+                "converged": bool(self.epochs_run < self.max_epochs)}
+
+    def reconstruct(self, Z):
+        import torch
+
+        with torch.no_grad():
+            return self.dec(self.enc(torch.from_numpy(np.asarray(Z, dtype=np.float32)))).numpy().astype(float)
+
 
 ARMS = {"pca": PCAArm, "kernel_pca": KernelPCAArm, "fastica": ICAArm, "nca": NCAArm,
-        "umap": UMAPArm, "autoencoder": AutoencoderArm}
+        "umap": UMAPArm, "autoencoder": AutoencoderArm, "random_projection": RandomProjectionArm,
+        "mutual_info": MutualInfoArm}
 
 
 def make_arm(name: str, R: int, seed: int):
