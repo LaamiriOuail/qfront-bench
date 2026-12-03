@@ -19,25 +19,30 @@ def test_lda_halves_gives_two_features():
 
 
 def test_variant_runs_and_grid_is_preregistered():
-    assert len(rep.VARIANTS) == 8 and len(rep.TARGETS) == 6
+    assert len(rep.VARIANTS) == 32 and len(rep.TARGETS) == 6       # 8 pre-registered x 4 feature scalings (v0.14)
+    assert list(rep.QSVC_SCALINGS) == ["raw", "[-1,1]", "[0,1]", "[0,pi]"]
     r = np.random.default_rng(1)
     X = r.normal(size=(1500, 6))
     y = (X[:, 0] + 0.3 * r.normal(size=1500) > 0.8).astype(int)
     rows = pd.DataFrame(rep.run_variant(X, y, "standard", "fold", 0))
     assert set(rows.model) >= {"qsvc", "knn", "cart", "naive_bayes"}
-    assert rows.groupby(["reduction", "model"]).fold.nunique().eq(10).all()
+    assert rows.groupby(["qsvc_scaling", "reduction", "model"]).fold.nunique().eq(10).all()
+    c = rows[rows.model != "qsvc"].pivot_table(index=["reduction", "model", "fold"], columns="qsvc_scaling", values="ba")
+    assert c.nunique(axis=1).eq(1).all()                            # the scaling reaches the quantum model only
 
 
 def test_judge_applies_two_sd_rule():
     recs = []
-    for norm, idcol, fit in rep.VARIANTS:
+    for norm, idcol, fit, scaling in rep.VARIANTS:
         for (model, red), (tgt, sd) in rep.TARGETS.items():
-            off = 0.0 if (norm, idcol, fit) == ("minmax", "kept", "all") else 3 * sd   # only one variant on target
-            recs += [{"normalisation": norm, "id_column": idcol, "dr_fit": fit, "subsample_seed": 0,
+            on = (norm, idcol, fit, scaling) == ("minmax", "kept", "all", "[0,1]")
+            off = 0.0 if on else 3 * sd                                     # only one variant on target
+            recs += [{"normalisation": norm, "id_column": idcol, "dr_fit": fit, "qsvc_scaling": scaling, "subsample_seed": 0,
                       "model": model, "reduction": red, "ba": tgt + off}]
     v = rep.judge(pd.DataFrame(recs))
     assert v.reproduces.sum() == 1
-    assert bool(v[(v.normalisation == "minmax") & (v.id_column == "kept") & (v.dr_fit == "all")].reproduces.iloc[0])
+    assert bool(v[(v.normalisation == "minmax") & (v.id_column == "kept") & (v.dr_fit == "all")
+                  & (v.qsvc_scaling == "[0,1]")].reproduces.iloc[0])
 
 
 # ---------- pilot report ----------

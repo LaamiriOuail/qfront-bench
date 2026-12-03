@@ -153,7 +153,24 @@ def classify(t: dict, delta: float, supported: bool) -> str:
     return "inconclusive"
 
 
-def h3(rows: pd.DataFrame, seeds: list, delta: float = DELTA, encodings=None, merge_family: bool = False,
+def merge_family(Y: np.ndarray, datasets: list) -> tuple[np.ndarray, list]:
+    """Protocol v0.14 (validated by simulation): the related software-defect datasets are one unit in the primary
+    analysis. Their tables are averaged into one extra dataset, named "software-defect family"."""
+    fam = [i for i, d in enumerate(datasets) if d in DEFECT_FAMILY]
+    if len(fam) < 2:
+        return Y, list(datasets)
+    rest = [i for i in range(len(datasets)) if i not in fam]
+    return (np.concatenate([Y[rest], Y[fam].mean(axis=0, keepdims=True)]),
+            [datasets[i] for i in rest] + ["software-defect family"])
+
+
+def logit_scale(Y: np.ndarray) -> np.ndarray:
+    """logit of balanced accuracy, the scale of the H1 decision (protocol v0.14)."""
+    Z = np.clip(Y, 1e-3, 1 - 1e-3)
+    return np.log(Z / (1 - Z))
+
+
+def h3(rows: pd.DataFrame, seeds: list, delta: float = DELTA, encodings=None, merge_family: bool = True,
        near_chance: float | None = None) -> dict:
     """rows: quantum and classical rows (complete cells, or imputed)."""
     g = selection.gaps(rows[rows.seed.isin(seeds)], encodings)
@@ -190,9 +207,9 @@ def h3_n_train(rows: pd.DataFrame, seeds: list, delta: float = DELTA, reference:
 def h3_sensitivities(complete: pd.DataFrame, imputed: pd.DataFrame, seeds: list) -> pd.DataFrame:
     sim = selection.SIMULATED_ENCODINGS
     variants = {"primary": (complete, {}),
+                "software-defect datasets not merged": (complete, {"merge_family": False}),
                 **{f"delta = {d}": (complete, {"delta": d}) for d in SENSITIVITY_DELTAS},
                 "Delta_sim (simulated encodings only)": (complete, {"encodings": sim}),
-                "software-defect datasets merged": (complete, {"merge_family": True}),
                 f"cells with classical validation BA >= {NEAR_CHANCE}": (complete, {"near_chance": NEAR_CHANCE}),
                 "failed cells imputed at chance": (imputed, {})}
     results = [(name, h3(rows, seeds, **kw)) for name, (rows, kw) in variants.items()]

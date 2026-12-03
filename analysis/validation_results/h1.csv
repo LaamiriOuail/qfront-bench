@@ -1,0 +1,53 @@
+check,scenario,test,alpha,rate,reps,verdict
+H1,equal effects,jackknife,0.05,0.05025,4000,pass
+H1,equal effects,jackknife,0.0167,0.01525,4000,pass
+H1,equal effects,sign-flip,0.05,0.04975,4000,pass
+H1,equal effects,sign-flip,0.0167,0.0145,4000,pass
+H1,no effects,jackknife,0.05,0.00725,4000,pass
+H1,no effects,jackknife,0.0167,0.00075,4000,pass
+H1,no effects,sign-flip,0.05,0.008,4000,pass
+H1,no effects,sign-flip,0.0167,0.0005,4000,pass
+H1,t3 interactions,jackknife,0.05,0.0575,4000,liberal
+H1,t3 interactions,jackknife,0.0167,0.0195,4000,pass
+H1,t3 interactions,sign-flip,0.05,0.05675,4000,pass
+H1,t3 interactions,sign-flip,0.0167,0.02125,4000,liberal
+H1,skewed interactions,jackknife,0.05,0.05125,4000,pass
+H1,skewed interactions,jackknife,0.0167,0.01725,4000,pass
+H1,skewed interactions,sign-flip,0.05,0.05175,4000,pass
+H1,skewed interactions,sign-flip,0.0167,0.0175,4000,pass
+H1,unequal dataset noise,jackknife,0.05,0.07625,4000,fail
+H1,unequal dataset noise,jackknife,0.0167,0.03675,4000,fail
+H1,unequal dataset noise,sign-flip,0.05,0.08425,4000,fail
+H1,unequal dataset noise,sign-flip,0.0167,0.0465,4000,fail
+H1,family of 6,jackknife,0.05,0.106,4000,fail
+H1,family of 6,jackknife,0.0167,0.04875,4000,fail
+H1,family of 6,sign-flip,0.05,0.107,4000,fail
+H1,family of 6,sign-flip,0.0167,0.048,4000,fail
+H1,near the ceiling,jackknife,0.05,0.07575,4000,fail
+H1,near the ceiling,jackknife,0.0167,0.036,4000,fail
+H1,near the ceiling,sign-flip,0.05,0.0745,4000,liberal
+H1,near the ceiling,sign-flip,0.0167,0.036,4000,fail
+H1,22 datasets,jackknife,0.05,0.049,4000,pass
+H1,22 datasets,jackknife,0.0167,0.01825,4000,pass
+H1,22 datasets,sign-flip,0.05,0.04925,4000,pass
+H1,22 datasets,sign-flip,0.0167,0.0185,4000,pass
+H1,dataset x DR noise 3x,jackknife,0.05,0.03625,4000,pass
+H1,dataset x DR noise 3x,jackknife,0.0167,0.01225,4000,pass
+H1,dataset x DR noise 3x,sign-flip,0.05,0.037,4000,pass
+H1,dataset x DR noise 3x,sign-flip,0.0167,0.00975,4000,pass
+H1,dataset x Enc noise 3x,jackknife,0.05,0.0655,4000,liberal
+H1,dataset x Enc noise 3x,jackknife,0.0167,0.0255,4000,fail
+H1,dataset x Enc noise 3x,sign-flip,0.05,0.06425,4000,liberal
+H1,dataset x Enc noise 3x,sign-flip,0.0167,0.02525,4000,fail
+H1,"t3, unequal noise, DR noise 3x",jackknife,0.05,0.054,4000,pass
+H1,"t3, unequal noise, DR noise 3x",jackknife,0.0167,0.01875,4000,pass
+H1,"t3, unequal noise, DR noise 3x",sign-flip,0.05,0.057,4000,liberal
+H1,"t3, unequal noise, DR noise 3x",sign-flip,0.0167,0.0245,4000,liberal
+H1,"power: DR 2 pt, Enc 1 pt",jackknife,0.05,0.99825,4000,power
+H1,"power: DR 2 pt, Enc 1 pt",jackknife,0.0167,0.98875,4000,power
+H1,"power: DR 2 pt, Enc 1 pt",sign-flip,0.05,0.998,4000,power
+H1,"power: DR 2 pt, Enc 1 pt",sign-flip,0.0167,0.98825,4000,power
+H1,"power: DR 2 pt, Enc 1 pt, t3",jackknife,0.05,0.9635,4000,power
+H1,"power: DR 2 pt, Enc 1 pt, t3",jackknife,0.0167,0.934,4000,power
+H1,"power: DR 2 pt, Enc 1 pt, t3",sign-flip,0.05,0.9655,4000,power
+H1,"power: DR 2 pt, Enc 1 pt, t3",sign-flip,0.0167,0.9375,4000,power

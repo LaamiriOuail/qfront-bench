@@ -1,0 +1,9 @@
+check,scenario,reps,bias_points,verdict
+D7 budget estimator,"n = 200, budget 1",1000,-0.016937499999847283,pass
+D7 budget estimator,"n = 200, budget 5",1000,0.06286014119649685,pass
+D7 budget estimator,"n = 200, budget 20",1000,0.1586666792271263,fail
+D7 budget estimator,"n = 200, budget 40",1000,0.20484598809495935,fail
+D7 budget estimator,"n = 1000, budget 1",1000,-0.04209449999990067,pass
+D7 budget estimator,"n = 1000, budget 5",1000,0.012835707065406154,pass
+D7 budget estimator,"n = 1000, budget 20",1000,0.02554729127414168,pass
+D7 budget estimator,"n = 1000, budget 40",1000,-0.0021718833334349874,pass

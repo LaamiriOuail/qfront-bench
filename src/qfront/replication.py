@@ -18,6 +18,12 @@ Not stated, so run as a pre-registered grid (fixed 2026-11-19, before any replic
 Other decisions: LDA halves = the columns in file order, split at floor(d/2); the subsample is a uniform random draw
 of 1 000 rows, repeated for 5 subsample seeds; 10-fold stratified CV on the subsample; scores are balanced accuracy.
 
+Added after the first run (protocol section 0.17, 2026-12-03, a logged post-hoc amendment): LR051 does not say how the
+reduced features enter the feature map. On the raw features, the QSVC on the LDA halves (range about -9 to 7) predicted
+one class in all 8 variants. The grid is therefore crossed with the scaling of the reduced features before the quantum
+feature map: raw | min-max to [-1, 1] | [0, 1] | [0, pi], fitted where the reduction is fitted. All 32 variants are
+reported. The classical models always see the raw reduced features.
+
 Pass rule (pre-registered): a variant reproduces LR051 if every target below lies within 2 of LR051's reported SDs
 of the variant's mean over subsample seeds. The replication passes if at least one variant reproduces. All variants
 are reported, whichever pass.
@@ -53,7 +59,8 @@ TARGETS = {
     ("cart", "pca"): (54.87, 4.31),
     ("knn", "pca"): (54.49, 3.98),
 }
-VARIANTS = list(itertools.product(["standard", "minmax"], ["dropped", "kept"], ["fold", "all"]))
+QSVC_SCALINGS = {"raw": None, "[-1,1]": (-1, 1), "[0,1]": (0, 1), "[0,pi]": (0, np.pi)}      # section 0.17
+VARIANTS = list(itertools.product(["standard", "minmax"], ["dropped", "kept"], ["fold", "all"], QSVC_SCALINGS))
 
 
 class LDAHalves:
@@ -94,6 +101,7 @@ def _qsvc_scores(Ztr, ytr, Zte, yte):
 
 
 def run_variant(X: np.ndarray, y: np.ndarray, norm: str, dr_fit: str, sub_seed: int) -> list[dict]:
+    """Rows for one pre-registered setting, once per feature scaling of the quantum model (`qsvc_scaling`)."""
     rng = np.random.default_rng(sub_seed)
     idx = rng.choice(len(y), size=1000, replace=False)
     Xs, ys = X[idx].astype(float), y[idx]
@@ -110,17 +118,24 @@ def run_variant(X: np.ndarray, y: np.ndarray, norm: str, dr_fit: str, sub_seed: 
                 sc = _scaler(norm).fit(Xs[tr])
                 r = _reducer(red).fit(sc.transform(Xs[tr]), ys[tr])
                 Ztr, Zte = r.transform(sc.transform(Xs[tr])), r.transform(sc.transform(Xs[te]))
-            rows.append({"reduction": red, "fold": k, "model": "qsvc", "ba": 100 * _qsvc_scores(Ztr, ys[tr], Zte, ys[te])})
+            classical = {}
             for name, m in _models(sub_seed).items():
                 m.fit(Ztr, ys[tr])
-                rows.append({"reduction": red, "fold": k, "model": name,
-                             "ba": 100 * balanced_accuracy_score(ys[te], m.predict(Zte))})
+                classical[name] = 100 * balanced_accuracy_score(ys[te], m.predict(Zte))
+            for label, bounds in QSVC_SCALINGS.items():
+                A, B = Ztr, Zte
+                if bounds is not None:
+                    s2 = MinMaxScaler(feature_range=bounds).fit(Zall if dr_fit == "all" else Ztr)
+                    A, B = s2.transform(Ztr), s2.transform(Zte)
+                scores = {"qsvc": 100 * _qsvc_scores(A, ys[tr], B, ys[te]), **classical}
+                rows += [{"qsvc_scaling": label, "reduction": red, "fold": k, "model": name, "ba": v}
+                         for name, v in scores.items()]
     return rows
 
 
 def run(X_dropped, X_kept, y, sub_seeds=range(5)) -> pd.DataFrame:
     out = []
-    for norm, idcol, fit in VARIANTS:
+    for norm, idcol, fit in dict.fromkeys(v[:3] for v in VARIANTS):
         X = X_kept if idcol == "kept" else X_dropped
         for ss in sub_seeds:
             for r in run_variant(X, y, norm, fit, ss):
@@ -130,11 +145,12 @@ def run(X_dropped, X_kept, y, sub_seeds=range(5)) -> pd.DataFrame:
 
 def judge(df: pd.DataFrame) -> pd.DataFrame:
     """Per variant: mean over subsample seeds of the 10-fold mean, against each LR051 target (pre-registered rule)."""
-    per_seed = df.groupby(["normalisation", "id_column", "dr_fit", "subsample_seed", "model", "reduction"]).ba.mean()
-    mean = per_seed.groupby(["normalisation", "id_column", "dr_fit", "model", "reduction"]).mean()
+    keys = ["normalisation", "id_column", "dr_fit", "qsvc_scaling"]
+    per_seed = df.groupby(keys + ["subsample_seed", "model", "reduction"]).ba.mean()
+    mean = per_seed.groupby(keys + ["model", "reduction"]).mean()
     rows = []
-    for (norm, idcol, fit), g in mean.groupby(level=[0, 1, 2]):
-        rec = {"normalisation": norm, "id_column": idcol, "dr_fit": fit}
+    for key, g in mean.groupby(level=[0, 1, 2, 3]):
+        rec = dict(zip(keys, key))
         ok = True
         for (model, red), (tgt, sd) in TARGETS.items():
             v = float(g.xs((model, red), level=["model", "reduction"]).iloc[0])

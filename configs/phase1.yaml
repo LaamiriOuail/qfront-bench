@@ -1,7 +1,7 @@
-# Phase I (noiseless) design. Source of truth: docs/protocol.md (v0.13).
+# Phase I (noiseless) design. Source of truth: docs/protocol.md (v0.14).
 # Every value names its protocol section; "decision" marks a protocol choice rather than a literature result.
 
-protocol_version: "0.13"                   # v0.12 statistical rules are proposed (D1-D9), pending the supervisor
+protocol_version: "0.14"                   # v0.12 statistical rules are proposed (D1-D9), pending the supervisor
 
 factors:                                   # section 4.1: complete, balanced factorial
   dr: [pca, kernel_pca, fastica, nca, umap, autoencoder, random_projection, mutual_info]

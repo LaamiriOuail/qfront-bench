@@ -66,8 +66,9 @@ def analyse(campaign, out=None, B: int = 2000, n_core: int | None = None) -> str
     # 2. confirmatory tests
     r3 = hy.h3(complete, seeds)
     if anova_ok:
-        r1 = hy.h1(Y, B=max(B, 1))
-        r4 = hy.h4(Y, kept, f["dr"], f["R"])
+        Ym, merged = hy.merge_family(Y, kept)                  # v0.14: related datasets are one unit
+        r1 = hy.h1(hy.logit_scale(Ym), B=max(B, 1))             # v0.14: H1 is decided on the logit scale
+        r4 = hy.h4(Ym, merged, f["dr"], f["R"])
         table = hy.confirm(r1, r3, r4)
         save("h1_omega2.csv", r1["omega2"].reset_index(names="term"))
         save("h1_anova.csv", r1["anova"].reset_index(names="term"))

@@ -20,7 +20,7 @@
 \large A Pre-Registered Protocol for a Variance-Decomposition Benchmark of Dimensionality Reduction,
 Encoding and Quantum Kernels, from Noiseless to Noisy Simulation}
 \author{[Authors to be added]}
-\date{Protocol draft v0.13 \textperiodcentered{} 2 December 2026}
+\date{Protocol draft v0.14 \textperiodcentered{} 2 December 2026}
 
 \begin{document}
 \maketitle
@@ -262,6 +262,12 @@ per seed, is the null reduction: its distances are preserved in the Johnson--Lin
 from being learned. Mutual-information feature selection keeps the $R$ preprocessed columns most informative about the
 label, as feature selection is used in applied quantum pipelines \cite{vasques2023application,sheoran2025robust,jaeger2026quantum}; it is the only arm that selects original
 columns rather than projecting them\dec.
+
+\textbf{Validation of the statistical rules.} The rules of Sec.~\ref{sec:stats} were tested by simulation with acceptance
+criteria fixed beforehand. Treating the six related software-defect datasets as independent inflated the
+false-positive rates of the tests of H1 (0.106), H3 (up to 0.116), H4 (0.315) and of the Holm family (0.232) at $\alpha=0.05$; averaging
+them into one unit restored the nominal level, so this is now the primary analysis, and H1 is decided on the logit scale. The
+seed-count rule holds only for normally distributed seed noise, and H1 keeps a rate of about 0.09 when dataset noise is very unequal.
 
 \textbf{Iteration limits.} NCA runs for at most 500 iterations and FastICA for at most 1\,000\dec. At scikit-learn's
 default of 50, 51 of 120 NCA fits stopped before convergence in a check on training subsamples only; none needed more

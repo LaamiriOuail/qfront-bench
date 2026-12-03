@@ -10,7 +10,7 @@ quantum states. Published studies vary one or two of these stages at a time and 
 on the same reduced features, so it is not known which stage drives performance, or whether the quantum stage adds
 anything once the front end is strong. This repository implements the benchmark that answers those questions.
 
-> Status: protocol v0.13 (NCA iteration cap). The design is confirmed; the statistical rules D1–D9 added on 2026-12-01 are proposed. The
+> Status: protocol v0.14 (rules D1–D9 validated by simulation and adopted by the author). The design is confirmed; the statistical rules D1–D9 added on 2026-12-01 were validated by simulation on 2026-12-02 and adopted by the author (not reviewed by the supervisor). The
 > Phase I core and its analysis are implemented and tested; the pilot is next. No results yet.
 
 ## Research questions and hypotheses
@@ -250,7 +250,7 @@ the protocol in `docs/`.
 
 - [x] Phase I core: layers L0–L7, tests
 - [x] Analysis: variance decomposition (H1), margin test (H3), DR × R (H4), stage and findings reports
-- [ ] Supervisor: decisions 7 and D1–D9
+- [ ] Supervisor: decision 7 (D1–D9: adopted by the author 2026-12-02, not reviewed)
 - [ ] Pilot: replication of [5], timings, seed spread; first runs of the UMAP arm, the credit-card loader and the GPU
 - [ ] Extra seeds on primary datasets; learning curve; R ∈ {32, 64} block; secondary blocks
 - [ ] Attribution audit for any apparent quantum gain

@@ -1,0 +1,11 @@
+check,scenario,rule,reps,bias_points,sd_points,verdict
+D5 failed cells,random 1 %,complete case,1000,-0.0002819602015342351,0.03825720018164031,pass
+D5 failed cells,random 1 %,imputed at chance,1000,0.007459365595386912,0.013199965489039699,pass
+D5 failed cells,random 5 %,complete case,1000,-0.0040653285936065086,0.10082812018745209,pass
+D5 failed cells,random 5 %,imputed at chance,1000,0.03807815089299635,0.03107279095965203,pass
+D5 failed cells,one quantum option fails on hard datasets,complete case,1000,-0.0016075997885653924,0.04683030040378361,pass
+D5 failed cells,one quantum option fails on hard datasets,imputed at chance,1000,-0.010066966819051988,0.00980403115017493,pass
+D5 failed cells,quantum options fail where their score is low,complete case,1000,0.012819685659412102,0.12368764542805866,pass
+D5 failed cells,quantum options fail where their score is low,imputed at chance,1000,0.0020490426653649845,0.014094871001695167,pass
+D5 failed cells,the best quantum option fails 5 %,complete case,1000,-0.0007628546556131745,0.02145111598067147,pass
+D5 failed cells,the best quantum option fails 5 %,imputed at chance,1000,-0.05263801852904247,0.01834950201627595,pass

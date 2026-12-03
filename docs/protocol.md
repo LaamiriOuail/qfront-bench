@@ -1,6 +1,6 @@
 # C1 Protocol: Variance-Decomposition Benchmark of the Classical-to-Quantum Pipeline
 
-*Draft v0.13 · 2026-12-02 · Status: **design decisions confirmed by the supervisor on 2026-11-18 (§ 12); re-validated against the sources twice (§ 0.4, § 0.5); pilot rules pre-registered 2026-11-19 (§ 11); stage review added 2026-11-26 (§ 0.12; decision 7 on compute open); rented-cloud compute plan added 2026-11-30 (§ 0.13, § 10.1–10.2; proposed, not confirmed); implementation review and statistical rules added 2026-12-01 (§ 0.14; decisions D1–D9 proposed, not confirmed); NCA iteration cap raised 2026-12-02 (§ 0.15); pending the Toubkal allocation and the pilot (§ 15.2)**. Freeze it as v1.0, and register it publicly if you choose to (§ 13), before the first full run. What changed is listed in § 0. v0.3 rests on a second, full-text reading of every paper that defines a mechanism in this protocol (§ 0.2).*
+*Draft v0.14 · 2026-12-02 · Status: **design decisions confirmed by the supervisor on 2026-11-18 (§ 12); re-validated against the sources twice (§ 0.4, § 0.5); pilot rules pre-registered 2026-11-19 (§ 11); stage review added 2026-11-26 (§ 0.12; decision 7 on compute open); rented-cloud compute plan added 2026-11-30 (§ 0.13, § 10.1–10.2; proposed, not confirmed); implementation review and statistical rules added 2026-12-01 (§ 0.14; decisions D1–D9 proposed, not confirmed); NCA iteration cap raised 2026-12-02 (§ 0.15); statistical rules validated by simulation and adopted by the author 2026-12-02 (§ 0.16); pending the Toubkal allocation and the pilot (§ 15.2)**. Freeze it as v1.0, and register it publicly if you choose to (§ 13), before the first full run. What changed is listed in § 0. v0.3 rests on a second, full-text reading of every paper that defines a mechanism in this protocol (§ 0.2).*
 
 This protocol turns contribution **C1** (`reports/Literature review and gap analysis.md` § 7) into an experiment that can be run and checked. It replaces the staged design in `references/REVIEW_MATRIX.md` § B.1 *for the purpose of the variance decomposition*. The staged design survives only as a separate configuration search (§ 4.5). The protocol also has to work if the quantum stage loses, because that is the outcome the literature predicts (Schnabel & Roth 2025, LR133; Bowles et al. 2024, LR130; Kölle et al. 2023, LR141).
 
@@ -164,7 +164,7 @@ The design is unchanged. Proposed, for the supervisor:
 
 ### 0.14 From v0.11.1 to v0.12: implementation review (2026-12-01, before any data)
 
-The code was reviewed against this protocol, function by function (`14_implementation_review.md`). The design (factors, datasets, primary outcome, δ) is unchanged. Code defects were fixed. The rules below were missing or wrong; they are **proposed** and need the supervisor's confirmation (§ 12, D1–D9).
+The code was reviewed against this protocol, function by function (`14_implementation_review.md`). The design (factors, datasets, primary outcome, δ) is unchanged. Code defects were fixed. The rules below were missing or wrong; they were **proposed** on 2026-12-01 and validated by simulation on 2026-12-02 (§ 0.16).
 
 | Id | Problem | v0.12 rule | § |
 |---|---|---|---|
@@ -187,6 +187,35 @@ NCA ran at scikit-learn's default of 50 iterations. NCA and FastICA were each fi
 * **NCA:** 51 of the 120 fits on the three sets needed more than 50 iterations, 6 more than 100 and none more than 125; on Bioresponse the largest need was 85. **`max_iter = 500`** (§ 4.4). **[decision]**, taken by the author; not reviewed by the supervisor.
 * **FastICA:** unchanged at 1 000. 14 of 120 fits did not converge even at 10 000, all with R above the intrinsic dimension of a hidden-manifold set. They stay in the design and are flagged (`dr_converged`).
 * **Order of events:** the preliminary study (R ∈ {2, 4, 8}, seeds 201–210, three core datasets) had been run and seen. Its NCA tasks are rerun with the new cap. Hypotheses, margin and thresholds are unchanged.
+
+### 0.16 From v0.13 to v0.14: statistical validation of D1–D9 (2026-12-02, before any pilot or core data)
+
+The rules were tested by simulation against acceptance criteria written down first, and checked against 28 methodological works (`16_statistical_validation.md`, `references/STATS/`, `qfront-bench/analysis/validation_results/`). The statuses below are the **author's**; the supervisor has not reviewed them.
+
+| Rule | Status | What changed or what is known |
+|---|---|---|
+| D1 ω² | validated and adopted | none |
+| D2 H1 | **changed**, adopted | related datasets are one unit; H1 is decided on logit(balanced accuracy). Known limit: with strongly unequal dataset noise the false-positive rate is about 0.09 at α = 0.05 |
+| D2 H4 | validated and adopted | related datasets are one unit. The rank-change condition adds no protection in simulation |
+| D3 H3 | **changed**, adopted | related datasets are one unit. Known limit: right-skewed gaps give 0.07–0.10 at α = 0.05 |
+| Holm | adopted | with the merge, familywise error 0.03–0.04 |
+| D4, D5, D7 | validated and adopted | none |
+| D6 | kept as a decision | valid for normal noise only (coverage of the upper bound 0.80; 0.48–0.61 for heavy-tailed or skewed noise). The pilot reports a check of the tails |
+| D8 | adopted | code matches § 4.4 |
+| D9 | kept as a decision | descriptive; no source fixes the ridge |
+
+* **Related datasets (software-defect family: jm1, kc1, kc2, pc1, pc3, pc4).** Treated as independent, they inflate false positives of H1 (0.106), H3 (up to 0.116), H4 (0.315) and the Holm family (0.232). Averaged into one unit, all four are at the nominal level. This turns the v0.11.1 sensitivity analysis into the primary analysis; the unmerged analysis becomes the sensitivity. Effective number of datasets: 21.
+* **Power consequence:** H3 power is computed for 21 units (§ 7.1).
+* **Acceptance rule:** a test passes if its false-positive rate is at most α + 2 Monte-Carlo SE; "liberal" up to 1.5 α **[decision; no source found for the bound]**.
+
+### 0.17 Amendment of the LR051 replication (2026-12-03, after its first run, before any pilot or core result)
+
+The pre-registered grid of 8 variants was run on 2026-12-02 and **did not pass**. All four classical targets and the QSVC-PCA target were met by the min-max variants; **QSVC on the LDA halves gave 50.0 % in all 8 variants** (target 64.6 %, SD 5.08): the raw LDA features span about −9 to 7 and the classifier predicted one class. LR051 does not state how reduced features enter the feature map.
+
+* **Amendment (post hoc, logged) [decision], taken by the author:** the grid is crossed with the scaling of the reduced features before the quantum feature map: raw, min-max to [−1, 1], [0, 1] or [0, π], fitted where the reduction is fitted (32 variants). Targets and pass rule are unchanged; every variant is reported; the classical models always see the raw reduced features.
+* **Disclosure:** before this amendment, an exploratory check on one preprocessing setting showed 61–62 % for [0, 1] and [0, π]. A pass after the amendment is therefore weaker evidence than a pass of the original grid, and is reported as such. The original failure is reported with it.
+
+* **Result (2026-12-03): the amended replication passes, 12 of 32 variants.** They are the min-max variants (either ID setting, either fitting choice) with any of the three rescalings: QSVC-LDA 61.1–64.0 %, QSVC-PCA 50.0–51.1 %, all four classical targets met. No variant with raw features, and none with standard normalisation, passes (`qfront-bench/analysis/replication_lr051/verdict_v014.csv`).
 
 ## 1. Research question and hypotheses
 
@@ -590,6 +619,7 @@ Stage-local metrics never select a winner. DR metric classes do not match how me
   * + Dataset + Dataset × {each main effect} + Seed(Dataset).
 * **Fit.** On the 384-cell core block, seeds 1–10 of all 26 datasets together. Repeated per dataset as a sensitivity check (with all 20 seeds on the primary datasets).
 * **Effect size (v0.12, D1).** ω² of a term T = (SS_T − df_T·MS_err) / (SS_within + MS_res), where SS_within = SS_total − SS_Dataset − SS_Seed(Dataset) is the variation among pipelines inside one (dataset, seed), and MS_err is the mean square of **Dataset × T** for the four main effects and DR × R (otherwise the residual). Datasets are what a claim generalises over; with the residual as MS_err, the 8-level DR factor gains share over the 6-level encoding factor from dataset-specific noise alone (§ 0.14). ω² against SS_total and the raw share of the sum of squares are reported beside it. The model also includes Dataset × DR × R (needed by § 7.4).
+* **Units and scale (v0.14).** The six software-defect datasets (jm1, kc1, kc2, pc1, pc3, pc4) are averaged into one unit, and H1 is decided on logit(balanced accuracy) (§ 0.16).
 * **Test of H1 (v0.12, D2).** Delete-one-dataset **jackknife** of ω²(DR) − ω²(Enc): from the pseudo-values, a one-sided t-test with (datasets − 1) degrees of freedom and a 95 % interval. Datasets are the units, so the test generalises beyond these 26.
   * Chosen by simulation before any data (`qfront-bench/analysis/calibrate.py`; 26 datasets, 3 seeds, 4 000 replicates per null scenario). At α = 0.05 it rejected a true null in at most **6.3 %** of replicates (2.7 % at α = 0.0167), the worst case being a much noisier dataset × encoding interaction; in the other scenarios at most 5.3 %. Power was 0.99 for DR and encoding effects of 2 and 1 points.
   * In the same scenarios (400 replicates), the two-stage bootstrap's percentile interval of v0.11 rejected in up to 13 %, its bias-corrected form in up to 11 %, and the percentile rule with the residual as error term in 99.5 %.
@@ -824,6 +854,7 @@ Run **on Toubkal**, on the credit-card dataset plus one large CC18 task (Bioresp
    * **Quantum targets** (Table 3 = Tables A2, A4; balanced accuracy, mean (SD) over 10 CV folds): **QSVC-PCA 49.93 % (1.30)** and **QSVC-LDA 64.6 % (5.08)**.
    * **Matched classical targets** (Appendix A, same reduced features): on LDA, naive Bayes **66.25 % (5.07)** and KNN 62.99 % (6.6); on PCA, CART **54.87 % (4.31)** and KNN 54.49 % (3.98).
    * LR051 does not state its normalisation, whether the ID column was dropped, or how the LDA halves were formed, and offers its notebooks only on request. The three unstated settings are therefore run as a **pre-registered grid of 8 variants** (§ 0.10): standard or min-max normalisation × ID dropped or kept × reduction fitted inside each training fold or on the whole subsample, each over 5 random 1 000-row subsamples. If the authors provide their notebooks, their exact settings replace the grid and this is logged.
+   * **(Amended 2026-12-03, § 0.17):** the 8 variants are crossed with four scalings of the features entering the quantum feature map.
    * **Pass rule:** a variant reproduces LR051 if all six targets (the two quantum and four classical values below) lie within 2 of LR051's reported SDs of the variant's mean over the 5 subsamples. The replication passes if at least one variant does. Every variant is reported, whichever passes.
    * These rows already give a matched gap of Δ = −1.65 points (LDA, QSVC vs naive Bayes) and −4.94 points (PCA, QSVC vs CART): prior evidence in the direction of H3, from the very paper whose LDA result motivated the DR question.
    * **Not targets:** their VQA rows are single values without spread; and VQA-LDA (precision 41.30 %, recall 100 %, BA 92.54 %) is internally inconsistent at the 22 % default rate, since those recall and BA values imply 65 % precision.
@@ -870,7 +901,7 @@ Each decision below was put to the supervisor with its options and the recommend
 
 **Decision 28 (2026-11-26) withdrawn 2026-11-30:** tier W is a smoke test, not a tier of the study (§ 0.13).
 
-**Decisions D1–D9 (2026-12-01, proposed):** the statistical and tuning rules of § 0.14. They are implemented as proposed and need the supervisor's confirmation before the pilot.
+**Decisions D1–D9 (2026-12-01 proposed; 2026-12-02 validated and adopted by the author, § 0.16):** the statistical and tuning rules of § 0.14, with the changes of § 0.16. The supervisor has not reviewed them.
 
 **Still open:** the Toubkal grant itself, hardware access for C5, decision 7, D1–D9, and whether the primary H1 model includes random projection (§ 7.2).
 

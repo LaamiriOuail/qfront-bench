@@ -1,0 +1,4 @@
+check,scenario,test,alpha,rate,reps,verdict
+"familywise error, all three nulls true",normal,Holm,0.05,0.0375,4000,pass
+"familywise error, all three nulls true","t3, unequal noise",Holm,0.05,0.04475,4000,pass
+"familywise error, all three nulls true",family of 6,Holm,0.05,0.22125,4000,fail
