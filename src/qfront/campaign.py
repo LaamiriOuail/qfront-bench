@@ -283,20 +283,34 @@ def cmd_submit(a):
 
 
 # ---------- run one element ----------
-def _run_one(r, t) -> dict | None:
+def _run_one(r, t, stop_after_R: int | None = None) -> dict | None:
     """Run (or resume) one task of campaign folder r; None if it was already done."""
     snap = yaml.safe_load(open(r / "config_snapshot" / "phase1.yaml"))
-    return execute(r / "results" / task_key(t), t.dataset, int(t.seed), t.dr, snap)
+    return execute(r / "results" / task_key(t), t.dataset, int(t.seed), t.dr, snap, stop_after_R)
 
 
-def execute(out: Path, dataset: str, seed: int, dr: str, cfg: dict) -> dict | None:
+def reached(out: Path, R_values) -> bool:
+    """Every one of these R is finished in the task folder `out`."""
+    return all((out / f"R{R}.parquet").exists() for R in R_values)
+
+
+def execute(out: Path, dataset: str, seed: int, dr: str, cfg: dict, stop_after_R: int | None = None) -> dict | None:
     """Run or resume one task in its folder `out`, with every artefact, trial and telemetry record, and mark it with
-    DONE.json. The one way a production task runs (campaign, run-local and the Slurm array job alike)."""
+    DONE.json. The one way a production task runs (campaign, run-local and the Slurm array job alike).
+
+    With `stop_after_R` only the target dimensions up to it are run (protocol section 0.18). The configuration is not
+    changed, the task is marked DONE_R<R>.json instead of DONE.json, and a later run without the limit computes the
+    remaining R: each R draws its randomness from (seed, R, dataset, DR), so the order does not change a result."""
     from qfront.data.loaders import dataset_registry
     from qfront.pipeline import run_task
     from qfront.telemetry import Telemetry
 
     if (out / "DONE.json").exists():
+        return None
+    R_all = cfg["factors"]["R"]
+    R_run = [R for R in R_all if stop_after_R is None or R <= stop_after_R]
+    partial = len(R_run) < len(R_all)
+    if partial and reached(out, R_run):
         return None
     key = f"{dataset}__s{seed}__{dr}"
     t0 = time.time()
@@ -305,7 +319,7 @@ def execute(out: Path, dataset: str, seed: int, dr: str, cfg: dict) -> dict | No
         with tel.step("load_data", dataset=dataset):
             X, y = dataset_registry()[dataset]()
         with tel.step("task", dataset=dataset, seed=seed, dr=dr):
-            df = run_task(dataset, X, y, seed, dr, cfg, checkpoint_dir=out, telemetry=tel)
+            df = run_task(dataset, X, y, seed, dr, cfg, R_values=R_run, checkpoint_dir=out, telemetry=tel)
     finally:
         tel.close()
     status = df["status"].fillna("") if "status" in df else pd.Series(dtype=str)
@@ -320,9 +334,10 @@ def execute(out: Path, dataset: str, seed: int, dr: str, cfg: dict) -> dict | No
                "cgroup_memory_limit_gb": hw["cgroup_memory_limit_gb"], **tel.summary(), **Telemetry.totals(out)}
     summary["peak_rss_gb"] = max(summary.get("peak_rss_gb", 0.0), summary.get("peak_rss_gb_all_attempts", 0.0))
     summary["cpu_efficiency"] = round(summary.get("cpu_s", 0.0) / max(summary["wall_s"] * hw["allocated_cpus"], 1e-9), 3)
+    mark = out / (f"DONE_R{max(R_run)}.json" if partial else "DONE.json")
     tmp = out / "DONE.json.tmp"
     tmp.write_text(json.dumps(summary, indent=1))
-    os.replace(tmp, out / "DONE.json")
+    os.replace(tmp, mark)
     return summary
 
 
@@ -356,8 +371,9 @@ def cmd_retry(a):
         k = len(list((d / "failed_attempts").glob("*")))
         keep = d / "failed_attempts" / str(k)
         (keep / "trials").mkdir(parents=True)
-        if (d / "DONE.json").exists():
-            os.replace(d / "DONE.json", keep / "DONE.json")
+        for m in [d / "DONE.json", *d.glob("DONE_R*.json")]:
+            if m.exists():
+                os.replace(m, keep / m.name)
         for R in bad:
             for f in [d / f"{R}.parquet", *d.glob(f"{R}_*.npz")]:
                 os.replace(f, keep / f.name)
@@ -370,7 +386,7 @@ def cmd_retry(a):
 
 
 # ---------- run on this machine (no Slurm; protocol section 10) ----------
-def _local_worker(name, index, threads):
+def _local_worker(name, index, threads, stop_after_R=None):
     from threadpoolctl import threadpool_limits
 
     r, _, tasks = load(name)
@@ -379,7 +395,7 @@ def _local_worker(name, index, threads):
         with threadpool_limits(threads):
             import torch
             torch.set_num_threads(threads)
-            s = _run_one(r, t)
+            s = _run_one(r, t, stop_after_R)
         return f"{task_key(t)}: " + (f"{s['failed_cells']} failed cells, {s['wall_s']:.0f} s" if s else "already done")
     except Exception as e:                     # one failed task must not stop the others; run the command again
         return f"FAILED {task_key(t)}: {type(e).__name__}: {e}"
@@ -404,10 +420,19 @@ def cmd_run_local(a):
     from qfront.pipeline import _device
 
     _device()                                  # fails now, not after hours, if the GPU is missing
-    todo = [i for i, t in tasks.iterrows() if task_state(r, task_key(t)) != "done"][:a.max_tasks]
+    todo = [i for i, t in tasks.iterrows() if task_state(r, task_key(t)) != "done"]
+    stop = a.stop_after_R
+    if stop is not None:
+        R_all = yaml.safe_load(open(r / "config_snapshot" / "phase1.yaml"))["factors"]["R"]
+        if stop not in R_all:
+            sys.exit(f"--stop-after-R {stop} is not one of the campaign's R {R_all}")
+        R_run = [R for R in R_all if R <= stop]
+        todo = [i for i in todo if not reached(r / "results" / task_key(tasks.loc[i]), R_run)]
+        print(f"running R {R_run} of {R_all}: {len(todo)} of {len(tasks)} tasks still need them", flush=True)
+    todo = todo[:a.max_tasks]
     ctx = mp.get_context("spawn")              # fork from a process with a threaded BLAS can deadlock
     with ProcessPoolExecutor(max_workers=a.jobs, mp_context=ctx) as ex:
-        fs = [ex.submit(_local_worker, a.name, i, a.threads) for i in todo]
+        fs = [ex.submit(_local_worker, a.name, i, a.threads, stop) for i in todo]
         failed = 0
         for k, f in enumerate(as_completed(fs), 1):
             msg = f.result()
@@ -442,6 +467,11 @@ def cmd_status(a):
     c = tasks.state.value_counts()
     done = int(c.get("done", 0))
     print(f"campaign {a.name}: {done}/{n} tasks done ({100 * done / n:.1f} %)")
+    snap = r / "config_snapshot" / "phase1.yaml"
+    scope = yaml.safe_load(open(snap)).get("analysis", {}).get("confirmatory_R") if snap.exists() else None
+    if scope:
+        k = sum(reached(r / "results" / key, scope) for key in tasks.key)
+        print(f"  confirmatory scope R {scope}: {k}/{n} tasks have all of them ({100 * k / n:.1f} %)")
     for s in ("partial", "not started", "gave up"):
         if c.get(s, 0):
             print(f"  {s:12s} {int(c[s])}")
@@ -585,6 +615,8 @@ def main(argv=None):
     s.add_argument("--threads", type=int, default=1, help="BLAS threads per worker")
     s.add_argument("--device", default="numpy", choices=["numpy", "cpu", "cuda"])
     s.add_argument("--max-tasks", type=int)
+    s.add_argument("--stop-after-R", type=int, help="run only the target dimensions up to this one (section 0.18); "
+                                                    "a later run without it computes the rest")
     s = sub.add_parser("prefetch"); s.add_argument("name")
     s = sub.add_parser("submit"); s.add_argument("name"); s.add_argument("--dry-run", action="store_true")
     s = sub.add_parser("status"); s.add_argument("name"); s.add_argument("--failures", action="store_true")

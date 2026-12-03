@@ -11,7 +11,9 @@ from __future__ import annotations
 import numpy as np
 from scipy import stats
 
-CELLS = 32          # DR x R cells of the v0.11 core (8 x 4)
+CELLS = 32          # DR x R cells of the full design (8 x 4)
+UNITS = 21          # effective datasets of the pooled tests: the six software-defect datasets are one unit (section 0.16)
+SEED_SD_10, SEED_SD_20 = 3.3, 4.7       # seed-rule thresholds in points (section 7.1, v0.15)
 
 
 def power(k, n, delta, s_dataset, s_seed, s_cell, cells=CELLS, reps=4000, rng=None, alpha=0.05,
@@ -37,6 +39,8 @@ def sd_upper(s: float, df: int, level: float = 0.8) -> float:
 
 
 def seed_rule(sigma_seed: float) -> int:
-    """Pre-registered rule (section 7.1): seed SD of Delta <= 4 pt -> 10 seeds, 4-5.5 -> 20, > 5.5 -> 30.
-    From v0.12 the rule is applied to the 80 % upper bound of the pilot's seed SD (decision D6)."""
-    return 10 if sigma_seed <= 4 else (20 if sigma_seed <= 5.5 else 30)
+    """Pre-registered rule (section 7.1): the smallest n_core in {10, 20, 30} with power >= 0.8. From v0.12 it is
+    applied to the 80 % upper bound of the pilot's seed SD (decision D6). v0.15: thresholds recomputed for the 21
+    effective datasets of the family merge: SD <= 3.3 pt -> 10 seeds, 3.3-4.7 -> 20, > 4.7 -> 30 (above 5.75 pt
+    even 30 seeds give power below 0.8)."""
+    return 10 if sigma_seed <= SEED_SD_10 else (20 if sigma_seed <= SEED_SD_20 else 30)

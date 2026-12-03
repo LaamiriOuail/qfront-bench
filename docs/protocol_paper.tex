@@ -20,7 +20,7 @@
 \large A Pre-Registered Protocol for a Variance-Decomposition Benchmark of Dimensionality Reduction,
 Encoding and Quantum Kernels, from Noiseless to Noisy Simulation}
 \author{[Authors to be added]}
-\date{Protocol draft v0.14 \textperiodcentered{} 2 December 2026}
+\date{Protocol draft v0.15 \textperiodcentered{} 3 December 2026}
 
 \begin{document}
 \maketitle
@@ -41,7 +41,7 @@ tests whether the best DR family changes with $R$ (H4). Phase~I runs in exact, n
 repeats a pre-registered slice under finite shots, four noise channels and three device-calibrated noise models
 (H7). The study advances through seven gates; a pilot, whose every outcome is mapped to a decision by a rule
 stated here, precedes the freeze of the protocol. All tests, margins, thresholds and pilot rules are fixed before
-data are seen. Choices that are protocol decisions rather than literature results are marked\,\dec.
+data are seen. In the current version the confirmatory scope is $R \in \{2,4,8\}$; $R = 16$ is a later, exploratory extension. Choices that are protocol decisions rather than literature results are marked\,\dec.
 \end{abstract}
 
 \section{Introduction}
@@ -268,6 +268,12 @@ criteria fixed beforehand. Treating the six related software-defect datasets as 
 false-positive rates of the tests of H1 (0.106), H3 (up to 0.116), H4 (0.315) and of the Holm family (0.232) at $\alpha=0.05$; averaging
 them into one unit restored the nominal level, so this is now the primary analysis, and H1 is decided on the logit scale. The
 seed-count rule holds only for normally distributed seed noise, and H1 keeps a rate of about 0.09 when dataset noise is very unequal.
+
+\textbf{Confirmatory scope (3 December 2026, before any pilot or core data)}\dec. H1, H3 and H4 are tested on
+$R \in \{2,4,8\}$ (288 quantum and 72 classical cells per dataset and seed), because $R = 16$ does not fit the compute
+available. $R = 16$ is a later extension of the same tasks and is exploratory. The pilot and the core run on a virtual
+private server; the pilot slice runs at $R \in \{2,8\}$ and the five arms outside it are timed at $R = 8$. Where the
+text below mentions $R = 16$ or the Toubkal HPC, it describes the full design and the plan for that extension.
 
 \textbf{Iteration limits.} NCA runs for at most 500 iterations and FastICA for at most 1\,000\dec. At scikit-learn's
 default of 50, 51 of 120 NCA fits stopped before convergence in a check on training subsamples only; none needed more
@@ -560,8 +566,8 @@ at $R = 16$.
 \toprule
 Value & Rule \\
 \midrule
-Core seed count $n_{\mathrm{core}}$ & 80\% upper bound of the seed-level SD of $\Delta$ pooled over the two datasets: $\le 4$
-points $\to 10$; 4--5.5 $\to 20$; $> 5.5 \to 30$ (Sec.~\ref{sec:stats}); power recomputed with that bound \\
+Core seed count $n_{\mathrm{core}}$ & 80\% upper bound of the seed-level SD of $\Delta$ pooled over the two datasets: $\le 3.3$
+points $\to 10$; 3.3--4.7 $\to 20$; $> 4.7 \to 30$ (Sec.~\ref{sec:stats}); power recomputed with that bound \\
 Ranges of $s$, $C$, $\gamma$ & widened before the freeze if the tuned value lies within 5\% (log scale) of a range end
 in more than 10\% of cells\dec \\
 Trials $T = 20$ & the pilot runs $2T = 40$ trials and scores each on validation and test. The expected test balanced
@@ -618,8 +624,9 @@ before fitting\dec, and their mass is reported.
 \section{Statistical analysis plan}\label{sec:stats}
 \textbf{Seeds.} The pilot estimates the seed-level standard deviation of $\Delta$; the core seed count is the smallest
 of 10, 20 or 30 that gives the H3 test power $\ge 0.8$ at the strictest Holm level (10 if the 80\% upper bound of that
-deviation is $\le 4$ points, 20 if 4--5.5, 30 above), a rule fixed now. At 26 datasets, 10 seeds, seed and cell SDs of
-3 points and a between-dataset SD of 1 point (2 points), the power of H3 is 0.92 (0.53) when the true gap is 0. The
+deviation is $\le 3.3$ points, 20 if 3.3--4.7, 30 above; thresholds for 21 effective datasets), a rule fixed before
+the pilot. With 21 effective datasets, 10 seeds, seed and cell SDs of
+3 points and a between-dataset SD of 1 point (2 points), the power of H3 is 0.83 (0.43) when the true gap is 0. The
 five primary datasets receive ten further seeds.
 
 \textbf{H1.} Linear model with the four factors and their interactions up to third order, dataset blocks, dataset
@@ -638,7 +645,8 @@ and each dataset alone. Kendall's $\tau$ between seeds measures how stable each 
 
 \textbf{H3.} For each dataset, seed, DR arm and $R$, the validation-best quantum option and the validation-best
 classical model are scored on test, options tied on validation being averaged; $\Delta = Q - C^\ast$. The test is a
-one-sided $t$-test of $\bar\Delta \ge \delta$ over the 26 dataset means of $\Delta$. If it is rejected, the 90\% CI
+one-sided $t$-test of $\bar\Delta \ge \delta$ over the 21 unit means of $\Delta$ (the six software-defect datasets
+averaged into one). If it is rejected, the 90\% CI
 (the two one-sided tests) labels the result equivalent, classical better, or undetermined in direction; if not, a CI
 above $+\delta$ is a quantum gain and anything else is inconclusive. A secondary gap $\Delta_{\mathrm{sim}}$ restricts
 $Q$ to E2$'$, E5 and E6. A Bayesian signed-rank test with a region of practical equivalence of $\pm\delta$
@@ -646,7 +654,7 @@ $Q$ to E2$'$, E5 and E6. A Bayesian signed-rank test with a region of practical 
 parameter-matched classical control, the tuned RBF and polynomial kernels, the Gaussian twin, and a regularisation
 sweep \cite{gillani2026how}. Fixing the test direction in advance avoids choosing it after seeing the gaps
 \cite{hashmi2026do}. Sensitivity analyses repeat the test at $\delta = 0.5$ and 2, with the six software-defect
-datasets averaged into one family, on the cells where the classical validation score is at least 0.55\dec, since
+datasets treated as independent, on the cells where the classical validation score is at least 0.55\dec, since
 near-chance cells favour equivalence, and with failed cells scored at chance.
 
 \textbf{H4.} $F = MS_{\mathrm{DR}\times R}/MS_{\mathrm{dataset}\times\mathrm{DR}\times R}$ with the Greenhouse--Geisser
@@ -683,7 +691,7 @@ Random projection guards against reading a dimension effect as a DR effect. Own 
 (Fig.~\ref{fig:metrics}), and a ``best'' front end is always stated with its circuit and compute cost.
 
 \section{Compute and timeline}
-Phase~I runs on the Toubkal HPC. One task is one (dataset, seed, DR arm) and covers every $R$, encoding and model
+The full design, including $R = 16$, was planned for the Toubkal HPC; the confirmatory scope runs on a virtual private server. One task is one (dataset, seed, DR arm) and covers every $R$, encoding and model
 for that arm: 2\,480 independent tasks at ten core seeds, each with 16\,GB and eight cores until the pilot fixes
 both. A task saves each $R$ as it finishes and resumes at the first unfinished $R$ when the queue's 24-hour limit
 stops it, so the time limit never loses work. The dominant cost, the 16-qubit E5 and E6 kernels, is estimated at about

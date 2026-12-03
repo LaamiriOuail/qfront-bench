@@ -28,7 +28,7 @@ import yaml
 
 from qfront import selection
 from qfront.campaign import root
-from qfront.power import power, sd_upper, seed_rule
+from qfront.power import SEED_SD_10, SEED_SD_20, UNITS, power, sd_upper, seed_rule
 
 EDGE_TOL, EDGE_FLAG = 0.05, 0.10
 T_GAIN_FLAG = 0.25       # delta/4: expected-test gain in points from T to 2T trials (section 11) [decision]
@@ -179,6 +179,14 @@ def timing(name) -> dict:
             "median_gb": float(np.nanmedian(mem)), "max_gb": float(np.nanmax(mem))}
 
 
+def study_factors(cfg: dict) -> dict:
+    """The factors of the study the pilot prepares: the full design, with R limited to the confirmatory scope
+    (section 0.18)."""
+    full = cfg.get("slice", {}).get("full_factors", cfg["factors"])
+    scope = cfg.get("analysis", {}).get("confirmatory_R")
+    return {**full, "R": scope} if scope else full
+
+
 # [decision] proxies for the conservative extrapolation of a pilot-slice task to a full task (section 11)
 CLOSED_PROXY, SIMULATED_PROXY = "E1", "E5"          # E2, E3 cost like E1 (closed forms); E2p like E5 (simulated,
 PER_ENC_STEPS = {"quantum_tune", "identity_check", "kernel_diagnostics"}  # fewer qubits, so E5 is an upper bound)
@@ -194,7 +202,7 @@ def full_task_estimate(r, cfg) -> pd.DataFrame:
     """
     from qfront.kernels import quantum as qk
 
-    full = cfg.get("slice", {}).get("full_factors", cfg["factors"])
+    full = study_factors(cfg)
     # the pilot runs 2T trials and scores each on test: tuning steps are rescaled to T (an upper bound, section 11)
     scale = cfg["planned_trials"] / cfg["tuning"]["trials"] if "planned_trials" in cfg else 1.0
     rows = []
@@ -229,10 +237,10 @@ def _hms(seconds):
     return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:00"
 
 
-def report(name, cpus=8, k_core=26, n_primary=5, n_dr=None, extra=10) -> str:
+def report(name, cpus=8, k_core=26, n_primary=5, n_dr=None, extra=10, k_units=UNITS) -> str:
     r = root(name)
     cfg = yaml.safe_load(open(r / "config_snapshot" / "phase1.yaml"))
-    n_dr = n_dr or len(cfg.get("slice", {}).get("full_factors", cfg["factors"])["dr"])
+    n_dr = n_dr or len(study_factors(cfg)["dr"])
     df = load_results(name)
     out = [f"# Pilot report: {name}", ""]
 
@@ -245,16 +253,17 @@ def report(name, cpus=8, k_core=26, n_primary=5, n_dr=None, extra=10) -> str:
             f"mean Delta {sp['mean_delta']:+.2f} pt (pilot only: not a result)",
             f"- seed SD of Delta: **{sp['sigma_seed']:.2f} pt** ({sp['df_seed']} degrees of freedom), 80 % upper "
             f"bound **{upper:.2f} pt**; cell SD: {sp['sigma_cell']:.2f} pt",
-            f"- rule on the upper bound: <= 4 pt -> 10 seeds, 4-5.5 -> 20, > 5.5 -> 30 => **n_core = {n_core}**"]
+            f"- rule on the upper bound: <= {SEED_SD_10} pt -> 10 seeds, {SEED_SD_10}-{SEED_SD_20} -> 20, "
+            f"> {SEED_SD_20} -> 30 => **n_core = {n_core}**"]
     if d_sim.size:
         out.append(f"- on the simulated encodings only (Delta_sim): seed SD {spreads(d_sim)['sigma_seed']:.2f} pt")
     if n_core:
-        full = cfg.get("slice", {}).get("full_factors", cfg["factors"])
+        full = study_factors(cfg)
         cells = len(full["dr"]) * len(full["R"])
-        pw = {sd: power(k_core, n_core, 1.0, sd, upper, sp["sigma_cell"], cells=cells, alpha=0.05 / 3,
+        pw = {sd: power(k_units, n_core, 1.0, sd, upper, sp["sigma_cell"], cells=cells, alpha=0.05 / 3,
                         rule="noninferiority") for sd in (1.0, 2.0)}
         out.append(f"- power of the confirmatory H3 test (mean Delta < +1 pt, at the strictest Holm level 0.05/3; "
-                   f"{k_core} datasets, n_core = {n_core}, true gap 0, seed SD at its upper bound): "
+                   f"{k_units} effective datasets, n_core = {n_core}, true gap 0, seed SD at its upper bound): "
                    f"{pw[1.0]:.2f} if the gap spread between datasets is 1 pt, {pw[2.0]:.2f} if 2 pt")
         if sp["n_seeds"] < 3:
             out.append("- warning: fewer than 3 seeds; the seed SD is unreliable")

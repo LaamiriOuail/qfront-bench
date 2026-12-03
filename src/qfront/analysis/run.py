@@ -1,6 +1,6 @@
 """qfront-analyse <campaign folder>: every pre-registered analysis of a campaign, with a findings table.
 
-  qfront-analyse campaigns/core [--out DIR] [--bootstrap 2000] [--n-core N]
+  qfront-analyse campaigns/core [--out DIR] [--bootstrap 2000] [--n-core N] [--R 2 4 8]
 
 Writes to <campaign>/analysis/ (or --out):
   report.md        design check, the three confirmatory tests (or why they are not confirmatory), the findings table
@@ -34,9 +34,11 @@ def _md(t: pd.DataFrame, n: int | None = None) -> str:
                                    for r in t.itertuples(index=False, name=None))
 
 
-def analyse(campaign, out=None, B: int = 2000, n_core: int | None = None) -> str:
+def analyse(campaign, out=None, B: int = 2000, n_core: int | None = None, R: list[int] | None = None) -> str:
     data = assemble.load(campaign)
     rows, cfg, tasks = data["rows"], data["cfg"], data["tasks"]
+    if R:                                       # protocol section 0.18: analyse a set of target dimensions
+        rows, cfg = assemble.restrict_R(rows, cfg, R)
     out = Path(out) if out else data["dir"] / "analysis"
     (out / "completeness").mkdir(parents=True, exist_ok=True)
     save = lambda name, t: t.to_csv(out / name, index=False)
@@ -210,8 +212,10 @@ def main(argv=None):
     p.add_argument("--out")
     p.add_argument("--bootstrap", type=int, default=2000)
     p.add_argument("--n-core", type=int, help="seeds 1..N of the balanced analyses (default: seeds.n_core)")
+    p.add_argument("--R", nargs="+", type=int, help="analyse only these target dimensions; confirmatory only for "
+                                                    "the pre-registered scope analysis.confirmatory_R (section 0.18)")
     a = p.parse_args(argv)
-    analyse(a.campaign, a.out, a.bootstrap, a.n_core)
+    analyse(a.campaign, a.out, a.bootstrap, a.n_core, a.R)
     print(f"written to {Path(a.out) if a.out else Path(a.campaign) / 'analysis'}")
 
 

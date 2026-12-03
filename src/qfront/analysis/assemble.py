@@ -42,6 +42,15 @@ def trials(campaign) -> pd.DataFrame:
     return _expand(Path(campaign), "*/trials/R*.parquet")
 
 
+def restrict_R(rows: pd.DataFrame, cfg: dict, R: list[int]) -> tuple[pd.DataFrame, dict]:
+    """The rows and the design limited to the target dimensions `R` (protocol section 0.18)."""
+    R = sorted(set(R))
+    bad = [x for x in R if x not in cfg["factors"]["R"]]
+    if bad:
+        raise SystemExit(f"R {bad} not in the campaign's design {cfg['factors']['R']}")
+    return rows[rows.R.isin(R)], {**cfg, "factors": {**cfg["factors"], "R": R}}
+
+
 def expected(tasks: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     """One row per cell the campaign must produce."""
     f = cfg["factors"]
@@ -100,6 +109,10 @@ def blockers(report: dict, rows: pd.DataFrame, cfg: dict) -> list[str]:
         why.append(f"tier {cfg['tier']}: a smoke test (section 10.2)")
     if cfg.get("slice"):
         why.append(f"the factors were restricted at init: {cfg['slice']['restricted']}")
+    scope = cfg.get("analysis", {}).get("confirmatory_R")
+    if scope and sorted(cfg["factors"]["R"]) != sorted(scope):
+        why.append(f"R {cfg['factors']['R']} analysed; the pre-registered confirmatory scope is R {scope} "
+                   "(section 0.18)")
     if rows.dataset.nunique() < 26:
         why.append(f"{rows.dataset.nunique()} datasets, the protocol fixes 26")
     n = rows.groupby("dataset").seed.nunique().min()

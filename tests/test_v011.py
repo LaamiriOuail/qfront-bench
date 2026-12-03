@@ -224,3 +224,46 @@ def test_run_local_resumes_and_matches_uninterrupted(tmp_path, monkeypatch):
         a, b = (pd.read_parquet(tmp_path / n / "results" / "kc2__s1__pca" / f"R{R}.parquet") for n in ("whole", "cut"))
         for c in ("val_ba", "test_balanced_accuracy", "params", "feature_sha256"):
             assert a[c].tolist() == b[c].tolist()
+
+
+def test_stop_after_R_keeps_the_design_and_resumes(tmp_path, monkeypatch):
+    """Section 0.18: R above the limit is added later to the same tasks, with the same results as one run."""
+    X, y = _data()
+    import qfront.data.loaders as ld
+    from qfront.analysis import assemble
+    monkeypatch.setattr(ld, "dataset_registry", lambda: {"kc2": lambda: (X, y)})
+    monkeypatch.setenv("QFRONT_CAMPAIGNS", str(tmp_path))
+    for name in ("whole", "staged"):
+        cp.main(["init", name, "--seeds", "1", "--datasets", "kc2", "--dr", "pca", "--R", "2", "4", "--encodings", "E1"])
+        p = tmp_path / name / "config_snapshot" / "phase1.yaml"
+        snap = yaml.safe_load(p.read_text()); snap["tuning"]["trials"] = 2
+        p.write_text(yaml.safe_dump(snap))
+    run = lambda name, stop=None: cp._run_one(tmp_path / name, cp.load(name)[2].loc[0], stop)
+    run("whole")
+    d = tmp_path / "staged" / "results" / "kc2__s1__pca"
+    assert run("staged", 2)["failed_cells"] == 0
+    assert (d / "DONE_R2.json").exists() and not (d / "DONE.json").exists() and not (d / "R4.parquet").exists()
+    assert run("staged", 2) is None                                  # nothing left below the limit
+    data = assemble.load(tmp_path / "staged")
+    rows, cfg = assemble.restrict_R(data["rows"], data["cfg"], [2])
+    assert len(assemble.check(rows, data["tasks"], cfg)["missing"]) == 0
+    assert len(assemble.check(data["rows"], data["tasks"], data["cfg"])["missing"]) > 0
+    run("staged")
+    assert (d / "DONE.json").exists()
+    for R in (2, 4):
+        a, b = (pd.read_parquet(tmp_path / n / "results" / "kc2__s1__pca" / f"R{R}.parquet") for n in ("whole", "staged"))
+        for c in ("val_ba", "test_balanced_accuracy", "params", "feature_sha256"):
+            assert a[c].tolist() == b[c].tolist()
+    both = assemble.load(tmp_path / "staged")["rows"]
+    assert both.config_sha256.nunique() == 1
+
+
+def test_confirmatory_only_at_the_registered_scope():
+    from qfront.analysis import assemble
+    rows = pd.DataFrame({"dataset": ["a"], "seed": [1], "R": [2], "git_commit": ["x"]})
+    report = {k: pd.DataFrame() for k in ("missing", "duplicated", "unexpected", "inconsistent")}
+    cfg = {"factors": {"R": [2, 4, 8, 16]}, "analysis": {"confirmatory_R": [2, 4, 8]}}
+    scoped = lambda c: any("confirmatory scope" in w for w in assemble.blockers(report, rows, c))
+    assert scoped(cfg)
+    assert not scoped(assemble.restrict_R(rows, cfg, [2, 4, 8])[1])
+    assert scoped(assemble.restrict_R(rows, cfg, [2, 4])[1])

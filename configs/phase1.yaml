@@ -1,7 +1,7 @@
-# Phase I (noiseless) design. Source of truth: docs/protocol.md (v0.14).
+# Phase I (noiseless) design. Source of truth: docs/protocol.md (v0.15).
 # Every value names its protocol section; "decision" marks a protocol choice rather than a literature result.
 
-protocol_version: "0.14"                   # v0.12 statistical rules are proposed (D1-D9), pending the supervisor
+protocol_version: "0.15"                   # rules D1-D9 validated and adopted by the author (section 0.16)
 
 factors:                                   # section 4.1: complete, balanced factorial
   dr: [pca, kernel_pca, fastica, nca, umap, autoencoder, random_projection, mutual_info]
@@ -9,6 +9,10 @@ factors:                                   # section 4.1: complete, balanced fac
   encoding: [E1, E2, E2p, E3, E5, E6]           # E2p = E2' (entangled dense-angle)
   quantum_model: [fqk, pqk]
   classical_model: [linear_svm, rbf_svm, gbt]
+
+analysis:                                  # section 0.18 (decision, fixed before any pilot or core data)
+  confirmatory_R: [2, 4, 8]                # H1, H3 and H4 are confirmatory on these target dimensions; R = 16 is a
+                                           # later, exploratory extension of the same tasks
 
 splits:                                    # section 3
   val_frac: 0.20
@@ -18,7 +22,7 @@ splits:                                    # section 3
   learning_curve_n_train: [250, 500]       # primary datasets only
 
 seeds:                                     # section 7.1: adaptive rule, fixed before the pilot
-  rule: "smallest n_core in {10, 20, 30} with power >= 0.8; 80 % upper bound of the pilot seed SD of Delta <= 4 pt -> 10, 4-5.5 -> 20, > 5.5 -> 30"
+  rule: "smallest n_core in {10, 20, 30} with power >= 0.8; 80 % upper bound of the pilot seed SD of Delta <= 3.3 pt -> 10, 3.3-4.7 -> 20, > 4.7 -> 30"   # v0.15: 21 effective datasets
   pilot: "101-108"                         # section 11: pilot seeds, disjoint from every core seed (v0.12)
   n_core: null                             # set after the pilot (G2); until then runs use explicit seed lists
   primary_extra: 10

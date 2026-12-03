@@ -47,7 +47,7 @@ def test_judge_applies_two_sd_rule():
 
 # ---------- pilot report ----------
 def test_seed_rule_thresholds():
-    assert [seed_rule(x) for x in (3.0, 4.0, 4.5, 5.5, 6.0)] == [10, 10, 20, 20, 30]
+    assert [seed_rule(x) for x in (3.0, 3.3, 3.4, 4.7, 4.8, 6.0)] == [10, 10, 20, 20, 30, 30]
 
 
 def _fake_campaign(tmp_path, monkeypatch, seed_sd=5.0):
@@ -162,3 +162,18 @@ def test_trial_gains_uses_expected_test(tmp_path, monkeypatch):
     g = pilot.trial_gains("p").set_index("family")
     assert not g.loc["rbf_svm", "flag"] and g.loc["fqk/E5", "flag"]
     assert not g.loc["twin", "flag"]                                  # a surrogate cannot define Q or C*
+
+
+def test_study_scope_limits_R_of_the_estimate():
+    """Section 0.18: the pilot sizes the study at the confirmatory R, not at the full design."""
+    cfg = {"factors": {"R": [2, 8]}, "slice": {"full_factors": {"R": [2, 4, 8, 16], "dr": ["pca"]}},
+           "analysis": {"confirmatory_R": [2, 4, 8]}}
+    assert pilot.study_factors(cfg) == {"R": [2, 4, 8], "dr": ["pca"]}
+
+
+def test_power_at_the_seed_thresholds():
+    """Section 7.1, v0.15: at each threshold the chosen seed count keeps power about 0.8 with 21 units."""
+    from qfront.power import SEED_SD_10, SEED_SD_20, UNITS, power
+    for sd, n in ((SEED_SD_10, 10), (SEED_SD_20, 20)):
+        p = power(UNITS, n, 1.0, 1.0, sd, 3.0, cells=24, alpha=0.05 / 3, rule="noninferiority", reps=40000)
+        assert p > 0.79

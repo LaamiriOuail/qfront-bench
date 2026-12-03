@@ -10,7 +10,7 @@ quantum states. Published studies vary one or two of these stages at a time and 
 on the same reduced features, so it is not known which stage drives performance, or whether the quantum stage adds
 anything once the front end is strong. This repository implements the benchmark that answers those questions.
 
-> Status: protocol v0.14 (rules D1–D9 validated by simulation and adopted by the author). The design is confirmed; the statistical rules D1–D9 added on 2026-12-01 were validated by simulation on 2026-12-02 and adopted by the author (not reviewed by the supervisor). The
+> Status: protocol v0.15. Confirmatory scope R ∈ {2, 4, 8}; R = 16 is a later, exploratory extension (§ 0.18). Rules D1–D9 are validated by simulation and adopted by the author. The design is confirmed; the statistical rules D1–D9 added on 2026-12-01 were validated by simulation on 2026-12-02 and adopted by the author (not reviewed by the supervisor). The
 > Phase I core and its analysis are implemented and tested; the pilot is next. No results yet.
 
 ## Research questions and hypotheses
@@ -135,10 +135,21 @@ How it continues by itself:
 For a single task outside the campaign tool: `qfront-make-tasks --seeds 1 > tasks.csv && qfront-run-task tasks.csv 0`
 (used by `slurm/phase1_array.sbatch`; it writes the same task folder and resumes per R).
 
+## Running the confirmatory scope on one machine (section 0.18)
+
+```bash
+qfront-campaign init core --seeds 1-10 --primary-extra-seeds 11-20      # the full design is kept in the config
+qfront-campaign prefetch core
+qfront-run-local core --stop-after-R 8 --jobs 4 --threads 1             # R 2, 4, 8; stop and restart at any time
+qfront-analyse campaigns/core --R 2 4 8 --n-core 10                     # confirmatory only for this set of R
+```
+
+A later `qfront-run-local core` without `--stop-after-R` adds R = 16 to the same tasks, as an exploratory extension.
+
 ## Analysis
 
 ```bash
-qfront-analyse campaigns/phase1 --n-core 10        # writes campaigns/phase1/analysis/
+qfront-analyse campaigns/core --R 2 4 8 --n-core 10  # writes campaigns/core/analysis/
 ```
 
 It first checks the results against the design (every cell present, failures, one configuration, commit and software

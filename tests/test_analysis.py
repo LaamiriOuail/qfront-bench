@@ -184,6 +184,7 @@ def _campaign(tmp_path, gap=-0.03, seeds=(1, 2, 3), datasets=("a", "b", "c", "d"
     (d / "config_snapshot").mkdir(parents=True)
     cfg = yaml.safe_load(open(CONFIGS / "phase1.yaml"))
     cfg["factors"] = {"dr": DR, "R": R, "encoding": ENC, "quantum_model": QM, "classical_model": CL}
+    cfg["analysis"] = {"confirmatory_R": R}                     # the synthetic design's own scope (section 0.18)
     (d / "config_snapshot" / "phase1.yaml").write_text(yaml.safe_dump(cfg))
     tasks = pd.DataFrame(list(product(datasets, seeds, DR)), columns=["dataset", "seed", "dr"])
     tasks.to_csv(d / "tasks.csv", index_label="task")

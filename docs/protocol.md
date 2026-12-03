@@ -1,6 +1,6 @@
 # C1 Protocol: Variance-Decomposition Benchmark of the Classical-to-Quantum Pipeline
 
-*Draft v0.14 · 2026-12-02 · Status: **design decisions confirmed by the supervisor on 2026-11-18 (§ 12); re-validated against the sources twice (§ 0.4, § 0.5); pilot rules pre-registered 2026-11-19 (§ 11); stage review added 2026-11-26 (§ 0.12; decision 7 on compute open); rented-cloud compute plan added 2026-11-30 (§ 0.13, § 10.1–10.2; proposed, not confirmed); implementation review and statistical rules added 2026-12-01 (§ 0.14; decisions D1–D9 proposed, not confirmed); NCA iteration cap raised 2026-12-02 (§ 0.15); statistical rules validated by simulation and adopted by the author 2026-12-02 (§ 0.16); pending the Toubkal allocation and the pilot (§ 15.2)**. Freeze it as v1.0, and register it publicly if you choose to (§ 13), before the first full run. What changed is listed in § 0. v0.3 rests on a second, full-text reading of every paper that defines a mechanism in this protocol (§ 0.2).*
+*Draft v0.15 · 2026-12-03 · Status: **design decisions confirmed by the supervisor on 2026-11-18 (§ 12); re-validated against the sources twice (§ 0.4, § 0.5); pilot rules pre-registered 2026-11-19 (§ 11); stage review added 2026-11-26 (§ 0.12; decision 7 on compute open); rented-cloud compute plan added 2026-11-30 (§ 0.13, § 10.1–10.2; proposed, not confirmed); implementation review and statistical rules added 2026-12-01 (§ 0.14; decisions D1–D9 proposed, not confirmed); NCA iteration cap raised 2026-12-02 (§ 0.15); statistical rules validated by simulation and adopted by the author 2026-12-02 (§ 0.16); confirmatory scope limited to R ∈ {2, 4, 8} and pilot and core moved to the author's VPS 2026-12-03 (§ 0.18); pending the pilot (§ 15.2)**. Freeze it as v1.0, and register it publicly if you choose to (§ 13), before the first full run. What changed is listed in § 0. v0.3 rests on a second, full-text reading of every paper that defines a mechanism in this protocol (§ 0.2).*
 
 This protocol turns contribution **C1** (`reports/Literature review and gap analysis.md` § 7) into an experiment that can be run and checked. It replaces the staged design in `references/REVIEW_MATRIX.md` § B.1 *for the purpose of the variance decomposition*. The staged design survives only as a separate configuration search (§ 4.5). The protocol also has to work if the quantum stage loses, because that is the outcome the literature predicts (Schnabel & Roth 2025, LR133; Bowles et al. 2024, LR130; Kölle et al. 2023, LR141).
 
@@ -217,6 +217,18 @@ The pre-registered grid of 8 variants was run on 2026-12-02 and **did not pass**
 
 * **Result (2026-12-03): the amended replication passes, 12 of 32 variants.** They are the min-max variants (either ID setting, either fitting choice) with any of the three rescalings: QSVC-LDA 61.1–64.0 %, QSVC-PCA 50.0–51.1 %, all four classical targets met. No variant with raw features, and none with standard normalisation, passes (`qfront-bench/analysis/replication_lr051/verdict_v014.csv`).
 
+### 0.18 From v0.14 to v0.15: confirmatory scope R ∈ {2, 4, 8} (2026-12-03, before any pilot or core data)
+
+Taken by the **author**; not reviewed by the supervisor. At this point the preliminary study (R ∈ {2, 4, 8}, seeds 201–210, three core datasets) and a two-trial timing test at R = 16 had been run and seen; no pilot or core result existed.
+
+* **Confirmatory scope [decision]:** H1, H3 and H4 are tested on **R ∈ {2, 4, 8}** (288 quantum and 72 classical cells per dataset and seed). Reason: compute. On the machine available (6 virtual CPUs, 11 GB), one full pilot task at R = 16 extrapolates to about 9 hours.
+* **R = 16 is a later extension of the same tasks, and exploratory.** H1, H3 and H4 are not tested confirmatorily a second time when it is added.
+* **What can no longer be claimed:** anything at R ≥ 16. H4 compares three target dimensions, and E1, E5 and E6 use at most 8 qubits.
+* **Where it runs:** the pilot and the Phase I core run on the author's virtual private server, not on Toubkal (§ 10, § 11). Results record the git commit of the checkout.
+* **Pilot:** the slice runs at R ∈ {2, 8} (§ 11). Every pilot rule is applied unchanged to that slice, and its time estimates are extrapolated to R ∈ {2, 4, 8}. The five DR arms outside the slice are timed on one Bioresponse seed at R = 8.
+* **Seed-rule thresholds (§ 7.1), recomputed for the 21 effective datasets** of the family merge (§ 0.16): 10 seeds if the 80 % upper bound of the seed SD of Δ is at most **3.3** points (was 4), 20 up to **4.7** (was 5.5), otherwise 30. The rule itself (smallest n_core with power ≥ 0.8) is unchanged, and the change can only raise the seed count. Disclosure: in the preliminary study the same bound was about 0.3 point on each of its three datasets.
+* **Code:** `qfront-run-local --stop-after-R 8` runs a task up to R = 8 without changing its configuration; `qfront-analyse --R 2 4 8` analyses the scope, and any other set of R is labelled exploratory (`analysis.confirmatory_R` in `configs/phase1.yaml`). Each R draws its randomness from (seed, R, dataset, DR), so adding R = 16 later does not change earlier results (tested).
+
 ## 1. Research question and hypotheses
 
 **RQ.** In a classical-to-quantum classification pipeline, how much of the variance in downstream performance comes from:
@@ -325,7 +337,7 @@ Rules (leakage control after Hashmi et al. 2026, LR122; other sources as stated)
 | **Encoding** | E1 · E2 · E2′ · E3 · E5 · **E6** (defined in § 4.2) | 6 | E2 (plain, as published) and E2′ (entangled) both kept (decision 23); E6 added in v0.11 for a depth contrast |
 | **Quantum model** | FQK-SVM (fidelity kernel) · PQK-SVM (projected kernel) | 2 | Kernel methods only: a convex fit, so no optimiser variance enters the decomposition. VQC moves to the C3 block (S5). PQK: Huang et al. 2021, LR036 |
 
-Size: 8 × 4 × 6 × 2 = **384 quantum cells** per (dataset, seed); v0.10 had 240.
+Size: 8 × 4 × 6 × 2 = **384 quantum cells** per (dataset, seed); v0.10 had 240. The confirmatory scope (v0.15, § 0.18) is R ∈ {2, 4, 8}: **288 quantum** and 72 classical cells.
 
 **The two v0.11 DR arms** (not tuned, like every arm; § 4.4):
 
@@ -584,13 +596,13 @@ Stage-local metrics never select a winner. DR metric classes do not match how me
 
 * One observation = the test balanced accuracy for one (dataset, seed, cell).
 * A seed changes the split, the N_train subsample, the DR randomness (ICA, UMAP, AE) and the tuning draws together.
-* **Seeds (decision 25, made adaptive in v0.5).** The core seed count n_core is set by the pilot through a rule fixed now. The pilot estimates the seed-level SD of Δ on its two datasets over 8 seeds (14 degrees of freedom), and n_core is the smallest of {10, 20, 30} with power ≥ 0.8 at σ_dataset = 1 point. **(v0.12, D6)** The rule is applied to the **80 % upper confidence bound** of that SD, and power is that of the confirmatory H3 test at the strictest Holm level (α = 0.05/3). The thresholds are unchanged:
+* **Seeds (decision 25, made adaptive in v0.5).** The core seed count n_core is set by the pilot through a rule fixed now. The pilot estimates the seed-level SD of Δ on its two datasets over 8 seeds (14 degrees of freedom), and n_core is the smallest of {10, 20, 30} with power ≥ 0.8 at σ_dataset = 1 point. **(v0.12, D6)** The rule is applied to the **80 % upper confidence bound** of that SD, and power is that of the confirmatory H3 test at the strictest Holm level (α = 0.05/3). **(v0.15)** The thresholds are computed for the **21 effective datasets** of the family merge (§ 0.16), with a cell SD of 3 points:
 
-  | 80 % upper bound of the pilot σ̂_seed of Δ | n_core | Power at 26 datasets, δ = 1, σ_dataset = 1, true gap 0 |
+  | 80 % upper bound of the pilot σ̂_seed of Δ | n_core | Power at 21 units, δ = 1, σ_dataset = 1, true gap 0 |
   |---|---:|---:|
-  | ≤ 4 points | 10 | 0.81–0.99 |
-  | 4–5.5 points | 20 | 0.83–0.90 |
-  | > 5.5 points | 30 | 0.88 at 6 points; 0.78 at 7.4 points |
+  | ≤ 3.3 points | 10 | 0.80–0.98 |
+  | 3.3–4.7 points | 20 | 0.80–0.91 |
+  | > 4.7 points | 30 | 0.87 at 4.7 points; 0.78 at 6; 0.67 at 7.4 |
 
   * The 5 primary datasets (credit-card, Fashion-MNIST, Bioresponse, hidden-manifold m = 4 and m = 12) always get n_core + 10 seeds.
   * The variance decomposition and the pooled H3 test use seeds 1…n_core on all 26 datasets, so the design stays balanced.
@@ -598,15 +610,15 @@ Stage-local metrics never select a winner. DR metric classes do not match how me
   * Basis for the planning values: Mancilla & Pere's fold SDs of balanced accuracy, 1.30–7.37 points (LR051, Tables 3 and A1–A4). These are SDs of single-model scores; the SD of a *paired* gap Δ may be smaller, so the rule is conservative.
 * **Why the dataset count matters more than the seed count.** Power simulation of the H3 test (`qfront.power`). Planning values: seed and cell SDs of 3 points (the adaptive rule above covers larger values). Power when the true gap is 0, for the v0.12 confirmatory test (mean Δ < +δ at α = 0.05/3):
 
-  | Design | σ_dataset = 1 pt | σ_dataset = 2 pt |
+  | Design (effective datasets) | σ_dataset = 1 pt | σ_dataset = 2 pt |
   |---|---:|---:|
-  | 4 datasets, 10 seeds, δ = 1 | 0.13 | 0.07 |
-  | 4 datasets, 20 seeds, δ = 1 | 0.15 | 0.07 |
-  | 16 datasets, 10 seeds, δ = 1 | 0.70 | 0.33 |
-  | **26 datasets, 10 seeds, δ = 1 (chosen)** | **0.92** | **0.53** |
-  | 26 datasets, 10 seeds, δ = 0.5 | 0.35 | 0.15 |
+  | 4 datasets, 10 seeds, δ = 1 | 0.12 | 0.07 |
+  | 4 datasets, 20 seeds, δ = 1 | 0.16 | 0.07 |
+  | 16 datasets, 10 seeds, δ = 1 | 0.70 | 0.32 |
+  | **21 units (26 datasets), 10 seeds, δ = 1 (chosen)** | **0.83** | **0.43** |
+  | 21 units, 10 seeds, δ = 0.5 | 0.29 | 0.13 |
 
-  The probability of also calling the two *equivalent* (90 % CI inside ±δ) is lower: 0.95 at σ_dataset = 1 and 0.45 at 2 without a multiplicity adjustment.
+  The probability of also calling the two *equivalent* (90 % CI inside ±δ) is a separate, descriptive quantity; the values printed up to v0.14 were for 26 independent datasets and are not repeated here.
 
   With 4 datasets, H3 cannot be tested, which is why v0.3's 4-dataset design was replaced. The between-dataset spread σ_dataset is unknown. If it turns out near 2 points, an "inconclusive" result is likely, and § 7.3 reports it as such.
 * **Per-cell tests.** With n seeds, the smallest one-sided Wilcoxon p is 1/2ⁿ: 0.001 at n = 10 and about 1e-6 at n = 20. At 20 seeds, per-cell results on the primary datasets can survive BH-FDR. Seeds re-split the same data, so their test sets overlap and these p-values are optimistic: they are descriptive.
@@ -617,7 +629,7 @@ Stage-local metrics never select a winner. DR metric classes do not match how me
 * **Model** (linear model, fixed effects):
   * score ~ DR × R × Enc × QModel, with interactions up to 3-way and the 4-way pooled into the residual;
   * + Dataset + Dataset × {each main effect} + Seed(Dataset).
-* **Fit.** On the 384-cell core block, seeds 1–10 of all 26 datasets together. Repeated per dataset as a sensitivity check (with all 20 seeds on the primary datasets).
+* **Fit.** On the confirmatory block (288 quantum cells, R ∈ {2, 4, 8}; § 0.18), seeds 1…n_core of all 26 datasets together. Repeated per dataset as a sensitivity check (with all 20 seeds on the primary datasets).
 * **Effect size (v0.12, D1).** ω² of a term T = (SS_T − df_T·MS_err) / (SS_within + MS_res), where SS_within = SS_total − SS_Dataset − SS_Seed(Dataset) is the variation among pipelines inside one (dataset, seed), and MS_err is the mean square of **Dataset × T** for the four main effects and DR × R (otherwise the residual). Datasets are what a claim generalises over; with the residual as MS_err, the 8-level DR factor gains share over the 6-level encoding factor from dataset-specific noise alone (§ 0.14). ω² against SS_total and the raw share of the sum of squares are reported beside it. The model also includes Dataset × DR × R (needed by § 7.4).
 * **Units and scale (v0.14).** The six software-defect datasets (jm1, kc1, kc2, pc1, pc3, pc4) are averaged into one unit, and H1 is decided on logit(balanced accuracy) (§ 0.16).
 * **Test of H1 (v0.12, D2).** Delete-one-dataset **jackknife** of ω²(DR) − ω²(Enc): from the pseudo-values, a one-sided t-test with (datasets − 1) degrees of freedom and a 95 % interval. Datasets are the units, so the test generalises beyond these 26.
@@ -647,7 +659,7 @@ Giving the quantum side 12 options (6 encodings × 2 models) against 3 favours i
 
 **Primary test (pooled).**
 
-* **Primary interval:** average Δ over cells and seeds within each dataset, then a t-interval over the 26 dataset means (df = 25). In this balanced design it equals the intercept interval of the mixed model Δ ~ 1 + (1 | Dataset) + (1 | Dataset:Seed), and it is exactly what `power_h3.py` simulates.
+* **Primary interval:** average Δ over cells and seeds within each dataset, average the six software-defect datasets into one unit (v0.14), then a t-interval over the 21 unit means (df = 20). In this balanced design it equals the intercept interval of the mixed model Δ ~ 1 + (1 | Dataset) + (1 | Dataset:Seed), and it is exactly what `power_h3.py` simulates.
   * Confirmation: that mixed model, fitted on seeds 1…n_core of all 26 datasets, with Kenward–Roger degrees of freedom; and a fixed-dataset fit as a sensitivity check.
 * Margin **δ = 1 percentage point of balanced accuracy (decision 22)**. The same analysis is reported at δ = 0.5 and δ = 2 as pre-registered sensitivity margins; the decision uses δ = 1 only.
 * **Confirmatory test (v0.12, D3):** one-sided t-test of H₀: Δ̄ ≥ +δ against Δ̄ < +δ; its p-value enters the Holm adjustment (§ 7.5). Rejecting H₀ **supports H3**: the quantum stage gains less than δ.
@@ -665,11 +677,11 @@ Giving the quantum side 12 options (6 encodings × 2 models) against 3 favours i
 * Per-cell mean Δ with 95 % CIs, shown as a DR × R heat map per dataset.
 * Per-cell one-sided Wilcoxon (Q > C\*) with BH-FDR at q = 0.05 across all cells, reported knowing its power floor (§ 7.1).
 * Per-seed McNemar tests on the shared test set (as in LR148).
-* **Bayesian signed-rank test (v0.11)** on the 26 dataset-mean Δ, with a region of practical equivalence (rope) of ±δ (Benavoli et al. 2017, LR155). It reports P(classical better), P(practically equivalent) and P(quantum better). Their worked examples use a rope of ±0.01 on accuracy, which equals δ here. The primary test above stays the decision; the Bayesian result is reported beside it, and any disagreement is discussed.
+* **Bayesian signed-rank test (v0.11)** on the unit-mean Δ, with a region of practical equivalence (rope) of ±δ (Benavoli et al. 2017, LR155). It reports P(classical better), P(practically equivalent) and P(quantum better). Their worked examples use a rope of ±0.01 on accuracy, which equals δ here. The primary test above stays the decision; the Bayesian result is reported beside it, and any disagreement is discussed.
 
 **Sensitivity analyses on the datasets (v0.11.1, descriptive).** v0.12 adds imputation of failed cells at chance level (§ 7.5).
 
-* *Related datasets.* jm1, kc1, kc2, pc1, pc3 and pc4 are software-defect datasets, so the 26 are not independent and the real power is below § 7.1's. H3 and H1 are repeated with these six averaged into one family.
+* *Related datasets.* jm1, kc1, kc2, pc1, pc3 and pc4 are software-defect datasets. Since v0.14 they are one unit in the primary analysis (§ 0.16); H3 and H1 are repeated without the merge.
 * *Near-chance datasets.* Where no model beats chance, Δ ≈ 0 carries no information and favours equivalence. H3 is repeated on the (dataset, DR, R) cells where the mean validation balanced accuracy of C\* over seeds is at least 0.55 **[decision]**. Validation scores are used so that the test scores do not choose the cells.
 
 **Pre-registered mechanistic prediction (secondary).** Across quantum cells, Δ should increase with g(K_C‖K_Q): cells with g near 1 should not show Δ > δ (LR036, eq. 6). It is tested with the Spearman correlation between log g and the per-cell mean Δ. A large Δ at small g would point to an error in the pipeline and is investigated before anything is reported.
@@ -685,6 +697,7 @@ Giving the quantum side 12 options (6 encodings × 2 models) against 3 favours i
 
 ### 7.4 H4: DR × R
 
+* **Scope (v0.15, § 0.18):** R ∈ {2, 4, 8}.
 * The ω² of DR × R comes from § 7.2 (within-(dataset, seed) share). The decision threshold is 0.01, the conventional "small" effect for η²-type measures **[decision]**, fixed in § 1.
 * **Test (v0.12, D2):** F = MS(DR × R) / MS(Dataset × DR × R), with the **Greenhouse–Geisser** correction; the corrected p-value is Holm-adjusted (§ 7.5). In simulation without any DR × R effect, the uncorrected F rejects at α = 0.05 in 14–19 % of replicates when one DR arm is 4–10 times noisier across datasets than the others; the corrected test in 4 %.
 * **H4 is supported** when the adjusted test passes, ω² ≥ 0.01 and the rank change below occurs on at least 2 datasets.
@@ -764,6 +777,8 @@ These are protocol decisions; versions are pinned in a lock file at v1.0.
 ---
 
 ## 10. Compute plan for the Toubkal HPC (decision 27)
+
+**v0.15 (§ 0.18).** The pilot and the confirmatory core (R ∈ {2, 4, 8}) run on the author's VPS. From the preliminary timings (0.24 core-hour per task, 20 trials, 4 workers), the core at n_core = 10 takes about 600 core-hours, 5–8 days; at 20 seeds 10–14 days; at 30 seeds 15–21 days (estimates). The rest of this section is the plan for the full design including R = 16.
 
 **Where the runs go.** All production runs, and the pilot timings, go on the **Toubkal HPC**. The workstation is used only for writing code and for small checks. No Toubkal hardware specification is assumed here; the plan is stated in core-hours and memory per task, so it can be mapped onto whichever partition is allocated.
 
@@ -845,7 +860,7 @@ The CPU-only rows use the § 10 estimate, which includes a margin of about 3 but
 
 ## 11. Pilot (before freezing v1.0)
 
-Run **on Toubkal**, on the credit-card dataset plus one large CC18 task (Bioresponse), with 8 seeds (101–108). **Pilot data are not reused** in the final analysis.
+Run **on the author's VPS** (v0.15, § 0.18; before that, planned on Toubkal), on the credit-card dataset plus one large CC18 task (Bioresponse), with 8 seeds (101–108). **Pilot data are not reused** in the final analysis.
 
 1. **Replication of Mancilla & Pere 2022 (LR051), using their own design** (read in full 2026-11-17):
    * 1 000-row subsample of the credit-card data, 800 train / 200 test, 10-fold CV;
@@ -861,7 +876,8 @@ Run **on Toubkal**, on the credit-card dataset plus one large CC18 task (Bioresp
    * The replication also re-runs their classical baselines *with* balanced class weights. In their Table 2, logistic regression and SVM predicted only the majority class (BA 50 %), which is the failure the class-weight rule in § 3 prevents.
    * A failed replication is investigated and documented before going further.
 2. **Identity checks:** the E1, E2 and E3 closed forms against simulation; the E5 Gaussian-twin metric G against the L = 1 closed form M = I + π²Q when the circuit is cut to one layer (§ 4.3).
-3. **Core slice:** {PCA, NCA, UMAP} × {2, 8, 16} × {E1, E5, E6} × {FQK, PQK}, plus C0–C2: 2 datasets × 8 seeds × 3 DR arms = 48 tasks. The seeds are **101–108**, which no core run uses, so no pilot split or draw recurs in the study (v0.12). E6 is in the slice because it now carries half of the dominant cost (§ 10).
+3. **Core slice (v0.15: R ∈ {2, 8}; the R = 16 part is deferred with the extension, § 0.18):** {PCA, NCA, UMAP} × {2, 8} × {E1, E5, E6} × {FQK, PQK}, plus C0–C2: 2 datasets × 8 seeds × 3 DR arms = 48 tasks. The seeds are **101–108**, which no core run uses, so no pilot split or draw recurs in the study (v0.12). E6 is in the slice because it now carries half of the dominant cost (§ 10).
+   * **(v0.15)** Estimates are extrapolated to the confirmatory scope R ∈ {2, 4, 8}, and the five arms below are timed at R = 8.
    * Because the slice omits R = 4, E2, E2′, E3 and three DR arms, full-task times are extrapolated conservatively **[decision]**: a missing R takes the cost of the next larger measured R; E2 and E3 take E1's cost (closed forms); E2′ takes E5's (simulated on fewer qubits). Kernel PCA, FastICA, the autoencoder, random projection and feature selection are **not covered** by the slice; their fit time is checked separately, on one seed of Bioresponse at R = 16, before the time limit is fixed.
 4. **The pilot fixes, each by a rule stated now:**
 
@@ -903,7 +919,9 @@ Each decision below was put to the supervisor with its options and the recommend
 
 **Decisions D1–D9 (2026-12-01 proposed; 2026-12-02 validated and adopted by the author, § 0.16):** the statistical and tuning rules of § 0.14, with the changes of § 0.16. The supervisor has not reviewed them.
 
-**Still open:** the Toubkal grant itself, hardware access for C5, decision 7, D1–D9, and whether the primary H1 model includes random projection (§ 7.2).
+**Decision of 2026-12-03 (author, § 0.18):** confirmatory scope R ∈ {2, 4, 8}, pilot and core on the VPS.
+
+**Still open:** hardware access for C5, compute for the R = 16 extension (decision 7), and whether the primary H1 model includes random projection (§ 7.2; the 8-arm model stands until changed).
 
 ## 13. Gates and order of work
 
@@ -913,7 +931,7 @@ Each decision below was put to the supervisor with its options and the recommend
 | **G1 Protocol agreed** | the decisions in § 12 | **done 2026-11-18**: all six confirmed by the supervisor; Toubkal grant (≈ 27 000 core-hours requested) and C5 hardware access open |
 | **G2 Pilot** | § 11 | open |
 | **G3 Freeze v1.0** | fill every **[pilot]** and **[G1]** value; optional public preregistration (e.g. OSF) | open |
-| **G4 Core run** | § 4.1 on 26 datasets, as 2 480 Toubkal array tasks (or 1 860 under decision 7 option b) | — |
+| **G4 Core run** | § 4.1 at R ∈ {2, 4, 8} on 26 datasets (v0.15, § 0.18): 2 480 tasks at n_core = 10, on the VPS | — |
 | **G5 Secondary blocks** | S1–S6 | — |
 | **G5b Phase II, noisy simulation** | § 4.7; separate Toubkal allocation after Phase I | — |
 | **G6 Write-up** | chapter: decomposition → H3 test and audit → H4 curves → secondary results | — |

@@ -116,7 +116,8 @@ def check_h3(pool, reps):
 
 
 # ---------- H1 and H4: simulated result tables ----------
-SHAPE = (8, 4, 6, 2)
+N_R = int(os.environ.get("VALIDATE_N_R", "4"))   # levels of R in the simulated tables (section 0.18: 3)
+SHAPE = (8, N_R, 6, 2)
 
 
 def _levels(rng, k, sd):
@@ -216,7 +217,7 @@ H4_NULL = {
     "22 datasets": dict(nd=22), "t3, unequal noise, arm 4x": dict(kind="t3", hetero=1.0, noisy_arm=4.0),
 }
 H4_NULL["family of 6, merged"] = dict(family=6, merge=6)
-H4_SHAPE = (8, 4, 2, 2)                 # fewer encodings: the DR x R test averages over them
+H4_SHAPE = (8, N_R, 2, 2)                 # fewer encodings: the DR x R test averages over them
 
 
 def _h4_one(job):
@@ -243,7 +244,7 @@ H4_RULE = {f"true DR x R SD {s * 100:g} pt{lab}": dict(drr=s, **kw)
 def _h4rule_one(job):
     i, name = job
     Y = tables(rng_for("h4rule", name, i), shape=H4_SHAPE, **H4_RULE[name])
-    r = hy.h4(Y, [f"d{k}" for k in range(len(Y))], [f"a{k}" for k in range(8)], [2, 4, 8, 16])
+    r = hy.h4(Y, [f"d{k}" for k in range(len(Y))], [f"a{k}" for k in range(8)], [2, 4, 8, 16][:N_R])
     test = r["p_gg"] <= 0.05 / 3
     return {"test": test, "size": r["size_met"], "ranks": r["rank_met"], "all three": test and r["size_met"] and r["rank_met"]}
 
@@ -368,9 +369,9 @@ def check_d5(pool, reps):
 
 # ---------- D6: the seed rule ----------
 def check_d6(pool, reps):
-    sigmas = (2.0, 3.0, 4.0, 4.5, 5.0, 5.5, 6.0)
-    table = {(s, n): pw.power(26, n, 1.0, 1.0, s, 3.0, reps=20000, rng=rng_for("d6power", s, n), alpha=0.05 / 3,
-                              rule="noninferiority") for s in sigmas for n in (10, 20, 30)}
+    sigmas = (2.0, 3.0, 3.3, 4.0, 4.7, 5.5, 6.0)
+    table = {(s, n): pw.power(pw.UNITS, n, 1.0, 1.0, s, 3.0, cells=8 * N_R, reps=20000, rng=rng_for("d6power", s, n),
+                              alpha=0.05 / 3, rule="noninferiority") for s in sigmas for n in (10, 20, 30)}
     rows = []
     R = reps * 25
     for s in sigmas:
@@ -381,7 +382,7 @@ def check_d6(pool, reps):
             x = draw(rng, kind, (R, 2, 8), 1.0) * f[None, :, None]
             sd = np.sqrt(x.var(axis=2, ddof=1).mean(axis=1))                  # pooled, 14 degrees of freedom
             upper = sd * pw.sd_upper(1.0, 14)
-            n = np.where(upper <= 4, 10, np.where(upper <= 5.5, 20, 30))
+            n = np.where(upper <= pw.SEED_SD_10, 10, np.where(upper <= pw.SEED_SD_20, 20, 30))
             reached = np.array([table[(s, k)] >= 0.8 for k in n])
             cover = float(np.mean(upper >= s))
             rows.append({"check": "D6 seed rule", "scenario": f"seed SD {s}, {label}", "reps": R,

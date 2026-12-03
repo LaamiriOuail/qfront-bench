@@ -9,4 +9,5 @@ goes into its deviation log (§ 14).
   or is marked `decision`. Keep that convention; never add an unsourced setting silently.
 - Fit everything that learns from data on the training subsample only (`Split.train`); the test set is scored once.
 - Keep `src/qfront/data/qml_benchmarks_hidden_manifold.py` unmodified (Apache-2.0, see NOTICE).
-- Production runs go on the Toubkal HPC; keep local runs to tests and small checks.
+- Confirmatory runs (R 2/4/8, protocol § 0.18) go on the author's VPS; the R = 16 extension is planned for a larger
+  machine. Keep local runs to tests and small checks.
