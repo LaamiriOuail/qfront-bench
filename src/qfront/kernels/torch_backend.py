@@ -1,7 +1,7 @@
 """Optional PyTorch backend for the simulated encodings E2p, E5 and E6 (protocol section 10: rented GPU).
 
 Same circuits, conventions and double precision (complex128) as encodings/states.py, which stays the reference;
-tests/test_torch_backend.py requires agreement to 1e-10. Devices: "cuda" for runs, "cpu" for tests.
+tests/test_v011.py -k torch requires agreement to 1e-10. Devices: "cuda" for runs, "cpu" for tests.
 """
 from __future__ import annotations
 

@@ -6,6 +6,7 @@
   qfront-campaign status   NAME [--failures] progress, timings, estimate of time left, Slurm queue
   qfront-campaign run-element NAME ROUND INDEX   (called by the array job) run one task of a submission round
   qfront-campaign retry    NAME [--dry-run] set aside every R with a failed cell, so that it is recomputed
+                           [--exhausted]    instead: give tasks that used all their attempts new ones
 
 How continuation works
   * Each task = one (dataset, seed, DR arm). It writes one parquet per R as soon as that R finishes and a DONE.json
@@ -15,7 +16,9 @@ How continuation works
     (afterany). When the arrays end, for any reason (finished, wall-time limit, node failure), the follow-up job runs
     `submit` again. A task stopped by the time limit resumes at its first unfinished R.
   * The chain stops when every task is done or has used its attempts (`status` lists those). Nothing is submitted
-    twice at once: `submit` holds a lock file.
+    twice: `submit` holds a lock file while it runs and refuses while array jobs of the campaign are in the queue.
+  * `stop_after_R` in campaign.yaml limits a Slurm campaign to the target dimensions up to it (section 0.18). Removing
+    it later computes the remaining R of the same tasks, with a fresh count of attempts.
 """
 from __future__ import annotations
 
@@ -52,6 +55,7 @@ CAMPAIGN_DEFAULTS = {
     ],
     "data_home": "$HOME/qfront_data_cache",
     "max_attempts": 4,
+    "stop_after_R": None,              # e.g. 8: run only R <= 8 (section 0.18); null runs every R
     "auto_continue": True,
 }
 
@@ -84,6 +88,28 @@ def task_state(r, key) -> str:
     if d.exists() and any(d.glob("R*.parquet")):
         return "partial"
     return "not started"
+
+
+def stop_R(r, cfg) -> list | None:
+    """The target dimensions a campaign with `stop_after_R` runs; None when it runs every R."""
+    stop = cfg.get("stop_after_R")
+    if stop is None:
+        return None
+    R_all = yaml.safe_load(open(r / "config_snapshot" / "phase1.yaml"))["factors"]["R"]
+    if stop not in R_all:
+        sys.exit(f"stop_after_R {stop} is not one of the campaign's R {R_all}")
+    R_run = [R for R in R_all if R <= stop]
+    return None if len(R_run) == len(R_all) else R_run
+
+
+def finished(r, key, R_run) -> bool:
+    """Nothing is left to compute for this task within the campaign's scope."""
+    return task_state(r, key) == "done" or (R_run is not None and reached(r / "results" / key, R_run))
+
+
+def att_key(key, R_run) -> str:
+    """Attempts are counted per scope, so extending a campaign to more R starts a fresh count."""
+    return key if R_run is None else f"{key}@R{max(R_run)}"
 
 
 def _seeds(spec):
@@ -175,11 +201,13 @@ def cmd_init(a):
 
 # ---------- prefetch ----------
 def cmd_prefetch(a):
-    from qfront.data.loaders import dataset_registry
-
     r, cfg, tasks = load(a.name)
-    os.environ.setdefault("QFRONT_DATA_HOME", os.path.expandvars(cfg["data_home"]))
-    reg = dataset_registry()
+    home = os.environ.setdefault("QFRONT_DATA_HOME", os.path.expandvars(cfg["data_home"]))
+    from qfront.data import loaders
+
+    loaders.DATA_HOME = Path(home)           # the module reads the variable at import time, which may be earlier
+    reg = loaders.dataset_registry()
+    print(f"downloading into {home}")
     for d in sorted(tasks.dataset.unique()):
         t0 = time.time()
         X, y = reg[d]()
@@ -198,11 +226,12 @@ SBATCH = """#!/bin/bash
 #SBATCH --output={logs}/r{round}_%A_%a.out
 #SBATCH --error={logs}/r{round}_%A_%a.err
 {extra}
-set -uo pipefail
 {setup}
+set -uo pipefail
 export QFRONT_DATA_HOME={data_home}
 export QFRONT_CAMPAIGNS={campaigns}
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK
+export NUMBA_NUM_THREADS=$SLURM_CPUS_PER_TASK    # umap-learn runs on numba, which the limits above do not reach
 cd {workdir}
 qfront-campaign run-element {name} {round} $(( SLURM_ARRAY_TASK_ID + {offset} ))
 """
@@ -216,8 +245,8 @@ FOLLOWUP = """#!/bin/bash
 #SBATCH --mem=2G
 #SBATCH --output={logs}/next_r{round}_%j.out
 {extra}
-set -uo pipefail
 {setup}
+set -uo pipefail
 export QFRONT_DATA_HOME={data_home}
 export QFRONT_CAMPAIGNS={campaigns}
 cd {workdir}
@@ -236,6 +265,22 @@ def _sbatch(path, dependency=None, dry=False):
     return out.stdout.strip().split(";")[0]
 
 
+def _queued_arrays(name) -> list:
+    """Array jobs of this campaign that are still waiting or running (the follow-up job is not one of them)."""
+    if not shutil.which("squeue"):
+        return []
+    cmd = ["squeue", "-u", os.environ.get("USER", ""), "--noheader", "--states=PD,R,CF,S,RQ", "--format=%i %j"]
+    for wait in (5, 30, None):
+        out = subprocess.run(cmd, capture_output=True, text=True)
+        if out.returncode == 0:
+            break
+        if wait is None:
+            sys.exit(f"squeue failed, cannot rule out a double submission: {out.stderr.strip()}")
+        time.sleep(wait)
+    pat = re.compile(rf"qf-{re.escape(name)}-r\d+")
+    return [ln for ln in out.stdout.splitlines() if ln.split() and pat.fullmatch(ln.split()[-1])]
+
+
 def cmd_submit(a):
     r, cfg, tasks = load(a.name)
     sl = cfg["slurm"]
@@ -246,12 +291,18 @@ def cmd_submit(a):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         sys.exit("another submit is running")
+    queued = [] if a.dry_run else _queued_arrays(a.name)
+    if queued:
+        sys.exit(f"not submitted: {len(queued)} array entries of this campaign are still in the queue; "
+                 "they resubmit what is left by themselves")
+    R_run = stop_R(r, cfg)
     att = attempts(r)
     pending = [i for i, t in tasks.iterrows()
-               if task_state(r, task_key(t)) != "done" and att.get(task_key(t), 0) < cfg["max_attempts"]]
+               if not finished(r, task_key(t), R_run) and att.get(att_key(task_key(t), R_run), 0) < cfg["max_attempts"]]
     if not pending:
-        n_done = sum(task_state(r, task_key(t)) == "done" for _, t in tasks.iterrows())
-        print(f"nothing to submit: {n_done}/{len(tasks)} done; the rest used their {cfg['max_attempts']} attempts")
+        n_done = sum(finished(r, task_key(t), R_run) for _, t in tasks.iterrows())
+        print(f"nothing to submit: {n_done}/{len(tasks)} done" + (f" for R {R_run}" if R_run else "")
+              + (f"; the rest used their {cfg['max_attempts']} attempts" if n_done < len(tasks) else ""))
         return
     k = len(list((r / "rounds").glob("round_*.txt")))
     (r / "rounds" / f"round_{k}.txt").write_text("\n".join(map(str, pending)) + "\n")
@@ -265,10 +316,17 @@ def cmd_submit(a):
         script = r / "slurm" / f"round_{k}_part{c}.sbatch"
         script.write_text(SBATCH.format(**common, time=sl["time"], cpus=sl["cpus_per_task"], mem=sl["mem"],
                                         array=f"0-{size - 1}%{sl['max_concurrent']}", offset=off))
-        job_ids.append(_sbatch(script, dry=a.dry_run))
+        try:
+            job_ids.append(_sbatch(script, dry=a.dry_run))
+        except SystemExit as e:
+            if not job_ids:
+                raise
+            print(f"{e}\n{len(pending) - off} tasks wait for the next round")     # e.g. a limit on queued jobs
+            pending = pending[:off]
+            break
     if not a.dry_run:
         for i in pending:
-            key = task_key(tasks.loc[i])
+            key = att_key(task_key(tasks.loc[i]), R_run)
             att[key] = att.get(key, 0) + 1
         (r / "state" / "attempts.json").write_text(json.dumps(att, indent=1))
     msg = f"round {k}: {len(pending)} tasks in {len(job_ids)} array job(s) {','.join(job_ids)}"
@@ -325,7 +383,7 @@ def execute(out: Path, dataset: str, seed: int, dr: str, cfg: dict, stop_after_R
     status = df["status"].fillna("") if "status" in df else pd.Series(dtype=str)
     hw = tel.hardware
     summary = {"task": key, "rows": len(df), "failed_cells": int(status.str.contains("failed").sum()),
-               "skipped_R": int(status.str.startswith("skipped").sum()),
+               "skipped_cells": int(status.str.startswith("skipped").sum()),
                "seconds_this_attempt": round(time.time() - t0, 1), "host": socket.gethostname(),
                "slurm_job": os.environ.get("SLURM_JOB_ID"), "slurm_array_job": os.environ.get("SLURM_ARRAY_JOB_ID"),
                "slurm_array_task": os.environ.get("SLURM_ARRAY_TASK_ID"),
@@ -345,7 +403,8 @@ def cmd_run_element(a):
     r, cfg, tasks = load(a.name)
     ids = (r / "rounds" / f"round_{a.round}.txt").read_text().split()
     t = tasks.loc[int(ids[a.index])]
-    s = _run_one(r, t)
+    R_run = stop_R(r, cfg)
+    s = _run_one(r, t, max(R_run) if R_run else None)
     print(json.dumps(s) if s else f"{task_key(t)} already done")
 
 
@@ -353,7 +412,17 @@ def cmd_run_element(a):
 def cmd_retry(a):
     """For every task with failed cells: move the files of each R that has one into failed_attempts/<k>/ (nothing is
     deleted) and remove the DONE mark, so the next submit or run-local recomputes exactly those R."""
-    r, _, tasks = load(a.name)
+    r, cfg, tasks = load(a.name)
+    if a.exhausted:                  # tasks stopped too often by the time limit or by a fault outside the cells
+        R_run, att = stop_R(r, cfg), attempts(r)
+        keys = [att_key(task_key(t), R_run) for _, t in tasks.iterrows() if not finished(r, task_key(t), R_run)]
+        keys = [k for k in keys if att.get(k, 0) >= cfg["max_attempts"]]
+        if not a.dry_run:
+            for k in keys:
+                att.pop(k)
+            (r / "state" / "attempts.json").write_text(json.dumps(att, indent=1))
+        print(f"{len(keys)} tasks had used all attempts" + (" (dry run)" if a.dry_run else "; they get new ones"))
+        return
     moved = 0
     for _, t in tasks.iterrows():
         d = r / "results" / task_key(t)
@@ -380,7 +449,8 @@ def cmd_retry(a):
             if (d / "trials" / f"{R}.parquet").exists():
                 os.replace(d / "trials" / f"{R}.parquet", keep / "trials" / f"{R}.parquet")
         att = attempts(r)
-        att.pop(task_key(t), None)
+        for k in [k for k in att if k.split("@")[0] == task_key(t)]:
+            att.pop(k)
         (r / "state" / "attempts.json").write_text(json.dumps(att, indent=1))
     print(f"{moved} (task, R) with failed cells" + (" (dry run: nothing moved)" if a.dry_run else " set aside"))
 
@@ -460,8 +530,10 @@ def cmd_status(a):
     att = attempts(r)
     tasks = tasks.assign(key=[task_key(t) for _, t in tasks.iterrows()])
     tasks["state"] = [task_state(r, k) for k in tasks.key]
-    tasks["attempts"] = [att.get(k, 0) for k in tasks.key]
-    gave_up = (tasks.state != "done") & (tasks.attempts >= cfg["max_attempts"])
+    R_run = stop_R(r, cfg) if (r / "config_snapshot" / "phase1.yaml").exists() else None
+    tasks["attempts"] = [att.get(att_key(k, R_run), 0) for k in tasks.key]
+    left_in_scope = ~tasks.key.map(lambda k: finished(r, k, R_run)).astype(bool)
+    gave_up = left_in_scope & (tasks.attempts >= cfg["max_attempts"])
     tasks.loc[gave_up, "state"] = "gave up"
     n = len(tasks)
     c = tasks.state.value_counts()
@@ -625,6 +697,7 @@ def main(argv=None):
     s = sub.add_parser("resources"); s.add_argument("name"); s.add_argument("--sacct", action="store_true")
     s = sub.add_parser("retry", help="set aside every R with a failed cell, to be recomputed")
     s.add_argument("name"); s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--exhausted", action="store_true", help="new attempts for tasks that used all of theirs")
     a = p.parse_args(argv)
     {"init": cmd_init, "prefetch": cmd_prefetch, "submit": cmd_submit, "status": cmd_status,
      "run-element": cmd_run_element, "run-local": cmd_run_local, "resources": cmd_resources,

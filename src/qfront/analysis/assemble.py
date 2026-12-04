@@ -120,6 +120,9 @@ def blockers(report: dict, rows: pd.DataFrame, cfg: dict) -> list[str]:
         why.append(f"{n} seeds on some dataset, the protocol needs at least 10")
     if len(report["missing"]):
         why.append(f"{len(report['missing'])} cells missing (run or resume the campaign)")
+    skipped = int(rows.status.fillna("").str.startswith("skipped").sum()) if "status" in rows else 0
+    if skipped:
+        why.append(f"{skipped} cells skipped (R >= D after preprocessing): a design cell was never computed")
     if len(report["duplicated"]) or len(report["unexpected"]):
         why.append("duplicated or unexpected rows")
     if len(report["inconsistent"]):

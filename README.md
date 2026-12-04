@@ -10,7 +10,7 @@ quantum states. Published studies vary one or two of these stages at a time and 
 on the same reduced features, so it is not known which stage drives performance, or whether the quantum stage adds
 anything once the front end is strong. This repository implements the benchmark that answers those questions.
 
-> Status: protocol v0.15. Confirmatory scope R ∈ {2, 4, 8}; R = 16 is a later, exploratory extension (§ 0.18). Rules D1–D9 are validated by simulation and adopted by the author. The design is confirmed; the statistical rules D1–D9 added on 2026-12-01 were validated by simulation on 2026-12-02 and adopted by the author (not reviewed by the supervisor). The
+> Status: protocol v0.16 (pilot done; the core is set up for the Toubkal HPC). Confirmatory scope R ∈ {2, 4, 8}; R = 16 is a later, exploratory extension (§ 0.18). Rules D1–D9 are validated by simulation and adopted by the author. The design is confirmed; the statistical rules D1–D9 added on 2026-12-01 were validated by simulation on 2026-12-02 and adopted by the author (not reviewed by the supervisor). The
 > Phase I core and its analysis are implemented and tested; the pilot is next. No results yet.
 
 ## Research questions and hypotheses
@@ -135,6 +135,25 @@ How it continues by itself:
 For a single task outside the campaign tool: `qfront-make-tasks --seeds 1 > tasks.csv && qfront-run-task tasks.csv 0`
 (used by `slurm/phase1_array.sbatch`; it writes the same task folder and resumes per R).
 
+## Running the study on Toubkal (sections 0.18 and 0.19)
+
+On a login node, from a fresh clone:
+
+```bash
+bash scripts/toubkal_setup.sh                           # environment, tests, requirements-lock.txt
+bash scripts/toubkal_launch.sh <results-folder> --trial # one timing task (seed 999); check status and resources
+bash scripts/toubkal_launch.sh <results-folder>         # the core at R = 2, 4, 8
+```
+
+Running the last command again only submits what is unfinished and refuses while jobs are queued. Afterwards:
+
+```bash
+export QFRONT_CAMPAIGNS=<results-folder>/campaigns
+.venv/bin/qfront-campaign status core --failures        # retry core / retry core --exhausted, then launch again
+.venv/bin/qfront-analyse $QFRONT_CAMPAIGNS/core --R 2 4 8 --n-core 10     # run inside a job, not on the login node
+bash scripts/toubkal_launch.sh <results-folder> --all-R # optional: R = 16, exploratory
+```
+
 ## Running the confirmatory scope on one machine (section 0.18)
 
 ```bash
@@ -193,7 +212,7 @@ python scripts/bench_cloud.py --device cuda --price-gpu 1.79 --full-task
 | Identification | dataset, seed, dr, R, side (classical / quantum / surrogate), model, encoding, params, status (one row per cell, also when it fails), diag_error (a lost metric) |
 | L0, L1 data | openml_data_id, data_source, data_sha256, preprocessed_sha256, n_train, n_val, n_test, class shares, duplicate_rows, conflicting_label_groups, missing_share, column counts |
 | L2 DR | trustworthiness, continuity, knn_overlap, qnx_auc, lcmc_auc, label_t, label_c, recon_error, retained_variance, dr_info and dr_* (iterations, convergence, epochs, hold-out loss), dr_warnings |
-| L3, L4 | out_of_range_val / _test, n_qubits, two_qubit_gates, logical_depth, encoding_layers, phase_convention, classical_by_construction, expressibility, expressibility_uniform, entangling, identity_check_maxdev |
+| L3, L4 | out_of_range_val / _test, n_qubits, two_qubit_gates, logical_depth, encoding_layers, phase_convention, classical_by_construction, expressibility, expressibility_uniform, expressibility_tv, expressibility_uniform_tv, entangling, identity_check_maxdev |
 | L5 kernel | var_offdiag, eff_rank, kta, eta_max, negative_eigen_mass (quantum, RBF, polynomial, twin); shots_needed, cka_vs_rbf, g_vs_rbf (four ridges), frobenius_vs_rbf, rbf_/poly2_at_s_*, twin_cka_vs_fqk, twin_frobenius_vs_fqk |
 | L6 tuning | n_tied_trials, n_support, n_iter |
 | L7 outcome | test_balanced_accuracy (primary), test_/val_/train_ macro_f1, roc_auc, mcc, balanced_accuracy; val_ba |
@@ -228,18 +247,27 @@ adds Slurm's own accounting (MaxRSS, Elapsed, TotalCPU, State, exit code) for ev
 
 ## Verification
 
-`pytest` runs 106 checks, including:
+`pytest` runs 224 checks, including:
 
 - the E2′ and E5 statevectors against an independent gate-by-gate construction and PennyLane (agreement to 1e-10);
 - the E1, E2 and E3 closed-form kernels against simulation (to 1e-8);
 - the Gaussian-twin metric against the one-layer closed form I + π²Q of [21, Prop. 1];
 - disjoint, stratified splits; identical features for every model in a cell; an end-to-end run;
 - batched (memory-bounded) kernel construction equal to the direct computation; one simulation per bandwidth shared
-  by FQK and PQK; per-cell random streams; failed cells recorded without stopping the task.
+  by FQK and PQK; per-cell random streams; failed cells recorded without stopping the task;
+- the variance decomposition against least squares, the jackknife, Holm, TOST and the Nemenyi critical difference
+  against independent computations, and the N_train covariate with the software-defect family merged.
 
 Each run also checks the closed-form kernels against simulation (on 50 training points) and stores the largest
 deviation, and records the software versions with every result row. A 16-qubit E5 kernel build peaks at about 3 GB
 at N_train = 1 000.
+
+**Expressibility.** `expressibility` is the pre-registered KL divergence of the fidelity histogram from the Haar one
+(protocol § 6, class E). Its largest possible value is exactly (N − 1)·ln 75 (12.95 at 2 qubits, 64.8 at 4, 1101 at 8),
+so from 4 qubits on it is decided by whether a single pair of the 5 000 sampled ones falls in the top bin: it is not
+comparable across R and its mean over datasets is not meaningful. It is kept unchanged for the pre-registered record;
+`expressibility_tv` (the total variation between the same two histograms, in [0, 1]) is written beside it for every
+cell, in `stages.csv` and in the stage-to-outcome correlations, and is the one to read.
 
 ## Repository layout
 

@@ -1,0 +1,48 @@
+starts Thu Dec  3 14:39:18 CET 2026
+== d6 done in 20 s
+{'check': 'familywise error, all three nulls true', 'scenario': 'normal', 'test': 'Holm', 'alpha': 0.05, 'rate': 0.03375, 'reps': 4000, 'verdict': 'pass'}
+{'check': 'familywise error, all three nulls true', 'scenario': 't3, unequal noise', 'test': 'Holm', 'alpha': 0.05, 'rate': 0.049, 'reps': 4000, 'verdict': 'pass'}
+{'check': 'familywise error, all three nulls true', 'scenario': 'family of 6', 'test': 'Holm', 'alpha': 0.05, 'rate': 0.2015, 'reps': 4000, 'verdict': 'fail'}
+{'check': 'familywise error, all three nulls true', 'scenario': 'family of 6, merged', 'test': 'Holm', 'alpha': 0.05, 'rate': 0.0355, 'reps': 4000, 'verdict': 'pass'}
+== holm done in 976 s
+equal noise
+one DR arm 4x noisier
+one DR arm 10x noisier
+t3 interactions
+skewed interactions
+unequal dataset noise
+family of 6
+near the ceiling
+22 datasets
+t3, unequal noise, arm 4x
+family of 6, merged
+== h4 done in 250 s
+{'check': 'H4 full rule (test at 0.0167)', 'scenario': 'true DR x R SD 0 pt', 'reps': 1000, 'share test': 0.004, 'share size': 0.0, 'share ranks': 0.977, 'share all three': 0.0}
+{'check': 'H4 full rule (test at 0.0167)', 'scenario': 'true DR x R SD 0 pt, arm 4x noisier', 'reps': 1000, 'share test': 0.017, 'share size': 0.005, 'share ranks': 1.0, 'share all three': 0.005}
+{'check': 'H4 full rule (test at 0.0167)', 'scenario': 'true DR x R SD 0.5 pt', 'reps': 1000, 'share test': 0.997, 'share size': 0.262, 'share ranks': 0.985, 'share all three': 0.261}
+{'check': 'H4 full rule (test at 0.0167)', 'scenario': 'true DR x R SD 0.5 pt, arm 4x noisier', 'reps': 1000, 'share test': 0.445, 'share size': 0.218, 'share ranks': 0.999, 'share all three': 0.215}
+{'check': 'H4 full rule (test at 0.0167)', 'scenario': 'true DR x R SD 1 pt', 'reps': 1000, 'share test': 1.0, 'share size': 0.999, 'share ranks': 0.997, 'share all three': 0.996}
+{'check': 'H4 full rule (test at 0.0167)', 'scenario': 'true DR x R SD 1 pt, arm 4x noisier', 'reps': 1000, 'share test': 0.996, 'share size': 0.987, 'share ranks': 1.0, 'share all three': 0.987}
+{'check': 'H4 full rule (test at 0.0167)', 'scenario': 'true DR x R SD 1.5 pt', 'reps': 1000, 'share test': 1.0, 'share size': 1.0, 'share ranks': 0.998, 'share all three': 0.998}
+{'check': 'H4 full rule (test at 0.0167)', 'scenario': 'true DR x R SD 1.5 pt, arm 4x noisier', 'reps': 1000, 'share test': 1.0, 'share size': 1.0, 'share ranks': 1.0, 'share all three': 1.0}
+{'check': 'H4 full rule (test at 0.0167)', 'scenario': 'true DR x R SD 2 pt', 'reps': 1000, 'share test': 1.0, 'share size': 1.0, 'share ranks': 1.0, 'share all three': 1.0}
+{'check': 'H4 full rule (test at 0.0167)', 'scenario': 'true DR x R SD 2 pt, arm 4x noisier', 'reps': 1000, 'share test': 1.0, 'share size': 1.0, 'share ranks': 1.0, 'share all three': 1.0}
+== h4rule done in 167 s
+equal effects: 228 s
+no effects: 220 s
+t3 interactions: 227 s
+skewed interactions: 224 s
+unequal dataset noise: 225 s
+family of 6: 233 s
+near the ceiling: 239 s
+22 datasets: 176 s
+dataset x DR noise 3x: 224 s
+dataset x Enc noise 3x: 222 s
+t3, unequal noise, DR noise 3x: 222 s
+power: DR 2 pt, Enc 1 pt: 245 s
+power: DR 2 pt, Enc 1 pt, t3: 224 s
+family of 6, merged: 159 s
+near the ceiling, logit scale: 235 s
+unequal dataset noise, logit scale: 225 s
+== h1 done in 3526 s
+finished Thu Dec  3 16:01:52 CET 2026

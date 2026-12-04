@@ -1,7 +1,8 @@
 """L6 classifiers and matched random-search tuning (protocol section 3, rule 6; sections 4.3-4.4).
 
 Every model gets the same number T of random-search trials, fitted on the training subsample and scored on the
-validation split by balanced accuracy; the validation-best setting is scored once on test. Class weights are balanced.
+validation split by balanced accuracy; the validation-best setting is scored once on test. Class weights come from
+`tuning.class_weight` of the design profile (protocol section 3, rule 8: balanced).
 Trials tied for the best validation score are chosen between at random, with a generator of their own, so that the
 choice does not follow trial order (decision D4). Where tuning.<range>.include lists values, the first trials use them:
 s = pi/4 for the quantum kernels and, matched to it, gamma = (pi/4)^2 for the RBF-SVM (decision D7).
@@ -38,6 +39,11 @@ TIE_TOL = 1e-12
 
 def _logu(rng, lo, hi):
     return float(10 ** rng.uniform(lo, hi))
+
+
+def _class_weight(cfg) -> str | None:
+    """Class weights of every classifier (protocol section 3, rule 8): `tuning.class_weight` of the design profile."""
+    return cfg.get("class_weight", "balanced")
 
 
 def _rdm_feats(states):
@@ -175,6 +181,7 @@ def tune_quantum(builder, models, ytr, yva, cfg, rng_s, rngs, yte=None, ties=Non
     own = {m: 0.0 for m in models}
     trials = []
     include = list(cfg["bandwidth_s"].get("include", []))
+    cw = _class_weight(cfg)
     for trial in range(cfg["trials"]):
         if trial < len(include):
             s = float(include[trial])
@@ -186,7 +193,7 @@ def tune_quantum(builder, models, ytr, yva, cfg, rng_s, rngs, yte=None, ties=Non
             b0 = builder.seconds
             Ktr, Kva = builder.gram(m, s, "tr", g), builder.gram(m, s, "va", g)
             t0 = time.perf_counter()
-            clf = SVC(kernel="precomputed", C=C, class_weight="balanced").fit(Ktr, ytr)
+            clf = SVC(kernel="precomputed", C=C, class_weight=cw).fit(Ktr, ytr)
             ba = balanced_accuracy_score(yva, clf.predict(Kva))
             fit_s = time.perf_counter() - t0
             own[m] += fit_s
@@ -229,12 +236,13 @@ def _psd_sqrt(G):
 def tune_precomputed(make_gram, Ztr, ytr, Zva, yva, Zte, cfg, rng, sample, yte=None, tie=None):
     """Random search for an SVC on a classical kernel; make_gram(A, B, params) -> Gram; sample(rng) -> params."""
     t0, chosen, trials = time.perf_counter(), Best(tie), []
+    cw = _class_weight(cfg)
     for trial in range(cfg["trials"]):
         p = sample(rng)
         p["C"] = _logu(rng, cfg["svm_C"]["log10_low"], cfg["svm_C"]["log10_high"])
         t1 = time.perf_counter()
         Ktr, Kva = make_gram(Ztr, Ztr, p), make_gram(Zva, Ztr, p)
-        clf = SVC(kernel="precomputed", C=p["C"], class_weight="balanced").fit(Ktr, ytr)
+        clf = SVC(kernel="precomputed", C=p["C"], class_weight=cw).fit(Ktr, ytr)
         ba = balanced_accuracy_score(yva, clf.predict(Kva))
         fit_s = time.perf_counter() - t1
         rec = {"trial": trial, **p, "val_ba": ba, "train_ba": balanced_accuracy_score(ytr, clf.predict(Ktr)),
@@ -278,20 +286,21 @@ def tune_twin(encoding, R, s, Ztr, ytr, Zva, yva, Zte, cfg, rng, yte=None, tie=N
 def tune_classical(name, Ztr, ytr, Zva, yva, Zte, cfg, rng, seed, yte=None, tie=None):
     t0, chosen, trials = time.perf_counter(), Best(tie), []
     include = list(cfg["rbf_gamma"].get("include", [])) if name == "rbf_svm" else []
+    cw = _class_weight(cfg)
     for trial in range(cfg["trials"]):
         C = _logu(rng, cfg["svm_C"]["log10_low"], cfg["svm_C"]["log10_high"])
         if name == "linear_svm":
             p = {"C": C}
-            clf = LinearSVC(C=C, class_weight="balanced", max_iter=20000, random_state=seed)
+            clf = LinearSVC(C=C, class_weight=cw, max_iter=20000, random_state=seed)
         elif name == "rbf_svm":
             gamma = (float(include[trial]) if trial < len(include)
                      else _logu(rng, cfg["rbf_gamma"]["log10_low"], cfg["rbf_gamma"]["log10_high"]))
             p = {"C": C, "gamma": gamma}
-            clf = SVC(kernel="rbf", class_weight="balanced", **p)
+            clf = SVC(kernel="rbf", class_weight=cw, **p)
         elif name == "gbt":
             p = {"learning_rate": _logu(rng, -2.5, -0.5), "max_depth": int(rng.integers(2, 9)),
                  "max_iter": int(rng.integers(50, 501)), "l2_regularization": _logu(rng, -4, 1)}
-            clf = HistGradientBoostingClassifier(class_weight="balanced", early_stopping=True,
+            clf = HistGradientBoostingClassifier(class_weight=cw, early_stopping=True,
                                                  validation_fraction=0.1, random_state=seed, **p)
         else:
             raise ValueError(name)

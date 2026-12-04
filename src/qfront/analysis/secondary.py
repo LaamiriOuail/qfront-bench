@@ -18,6 +18,9 @@ from qfront.selection import KEYS
 # stage-local metrics correlated with the shared outcome (section 7.6, item 3); log g alone has a direction
 PRESERVATION_METRICS = ["trustworthiness", "qnx_auc", "recon_error"]
 QUANTUM_METRICS = ["log_g_vs_rbf", "expressibility", "entangling", "var_offdiag", "cka_vs_rbf"]
+# added 2026-12-04 beside the pre-registered list: the KL expressibility is decided by the top histogram bin from
+# 4 qubits on (metrics/expressivity), so the bounded total variation is correlated as well
+EXTRA_QUANTUM_METRICS = ["expressibility_tv"]
 
 
 def bh(p: np.ndarray) -> np.ndarray:
@@ -122,6 +125,7 @@ def cell_table(rows: pd.DataFrame) -> pd.DataFrame:
     for col in [x for x in q.columns if x.startswith("g_vs_rbf")]:
         q[f"log_{col}"] = np.log(q[col].astype(float).clip(lower=1e-12))
     cols = ["test_balanced_accuracy", "delta"] + [m for m in PRESERVATION_METRICS + QUANTUM_METRICS if m in q] + \
+           [m for m in EXTRA_QUANTUM_METRICS if m in q] + \
            [x for x in q.columns if x.startswith("log_g_vs_rbf_ridge")]
     q[cols] = q[cols].apply(pd.to_numeric, errors="coerce")
     return q.groupby(["dataset", "dr", "R", "encoding", "model"])[cols].mean().reset_index()
@@ -155,6 +159,7 @@ def stage_to_outcome(rows: pd.DataFrame) -> pd.DataFrame:
     with the gap); the others are exploratory and BH-adjusted among themselves."""
     t = cell_table(rows)
     metrics = [m for m in PRESERVATION_METRICS + QUANTUM_METRICS if m in t] + \
+              [m for m in EXTRA_QUANTUM_METRICS if m in t] + \
               [m for m in t.columns if m.startswith("log_g_vs_rbf_ridge")]
     out = []
     for m in metrics:
@@ -168,7 +173,8 @@ def stage_to_outcome(rows: pd.DataFrame) -> pd.DataFrame:
             out.append({"metric": m, "outcome": outcome, "spearman": float(rho), "p": float(p), "slope": slope,
                         "slope_method": how, "cells": len(x),
                         "status": "pre-registered (section 7.3)" if pre else
-                        ("ridge sensitivity" if m.startswith("log_g_vs_rbf_ridge") else "exploratory")})
+                        ("ridge sensitivity" if m.startswith("log_g_vs_rbf_ridge") else
+                         ("added 2026-12-04" if m in EXTRA_QUANTUM_METRICS else "exploratory"))})
     t = pd.DataFrame(out)
     if len(t):
         ex = t.status == "exploratory"

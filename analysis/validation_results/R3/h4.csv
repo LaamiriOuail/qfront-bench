@@ -1,0 +1,45 @@
+check,scenario,test,alpha,rate,reps,verdict
+H4 null,equal noise,F,0.05,0.05525,4000,pass
+H4 null,equal noise,F,0.0167,0.016,4000,pass
+H4 null,equal noise,F with Greenhouse-Geisser,0.05,0.02125,4000,pass
+H4 null,equal noise,F with Greenhouse-Geisser,0.0167,0.00675,4000,pass
+H4 null,one DR arm 4x noisier,F,0.05,0.13775,4000,fail
+H4 null,one DR arm 4x noisier,F,0.0167,0.091,4000,fail
+H4 null,one DR arm 4x noisier,F with Greenhouse-Geisser,0.05,0.04575,4000,pass
+H4 null,one DR arm 4x noisier,F with Greenhouse-Geisser,0.0167,0.018,4000,pass
+H4 null,one DR arm 10x noisier,F,0.05,0.1795,4000,fail
+H4 null,one DR arm 10x noisier,F,0.0167,0.137,4000,fail
+H4 null,one DR arm 10x noisier,F with Greenhouse-Geisser,0.05,0.0455,4000,pass
+H4 null,one DR arm 10x noisier,F with Greenhouse-Geisser,0.0167,0.01375,4000,pass
+H4 null,t3 interactions,F,0.05,0.0475,4000,pass
+H4 null,t3 interactions,F,0.0167,0.01675,4000,pass
+H4 null,t3 interactions,F with Greenhouse-Geisser,0.05,0.01675,4000,pass
+H4 null,t3 interactions,F with Greenhouse-Geisser,0.0167,0.004,4000,pass
+H4 null,skewed interactions,F,0.05,0.0495,4000,pass
+H4 null,skewed interactions,F,0.0167,0.01625,4000,pass
+H4 null,skewed interactions,F with Greenhouse-Geisser,0.05,0.01975,4000,pass
+H4 null,skewed interactions,F with Greenhouse-Geisser,0.0167,0.004,4000,pass
+H4 null,unequal dataset noise,F,0.05,0.0315,4000,pass
+H4 null,unequal dataset noise,F,0.0167,0.00575,4000,pass
+H4 null,unequal dataset noise,F with Greenhouse-Geisser,0.05,0.00175,4000,pass
+H4 null,unequal dataset noise,F with Greenhouse-Geisser,0.0167,0.0,4000,pass
+H4 null,family of 6,F,0.05,0.42925,4000,fail
+H4 null,family of 6,F,0.0167,0.2705,4000,fail
+H4 null,family of 6,F with Greenhouse-Geisser,0.05,0.28,4000,fail
+H4 null,family of 6,F with Greenhouse-Geisser,0.0167,0.1215,4000,fail
+H4 null,near the ceiling,F,0.05,0.0455,4000,pass
+H4 null,near the ceiling,F,0.0167,0.015,4000,pass
+H4 null,near the ceiling,F with Greenhouse-Geisser,0.05,0.01375,4000,pass
+H4 null,near the ceiling,F with Greenhouse-Geisser,0.0167,0.00075,4000,pass
+H4 null,22 datasets,F,0.05,0.05025,4000,pass
+H4 null,22 datasets,F,0.0167,0.017,4000,pass
+H4 null,22 datasets,F with Greenhouse-Geisser,0.05,0.01975,4000,pass
+H4 null,22 datasets,F with Greenhouse-Geisser,0.0167,0.00425,4000,pass
+H4 null,"t3, unequal noise, arm 4x",F,0.05,0.1065,4000,fail
+H4 null,"t3, unequal noise, arm 4x",F,0.0167,0.06175,4000,fail
+H4 null,"t3, unequal noise, arm 4x",F with Greenhouse-Geisser,0.05,0.012,4000,pass
+H4 null,"t3, unequal noise, arm 4x",F with Greenhouse-Geisser,0.0167,0.00325,4000,pass
+H4 null,"family of 6, merged",F,0.05,0.05175,4000,pass
+H4 null,"family of 6, merged",F,0.0167,0.0165,4000,pass
+H4 null,"family of 6, merged",F with Greenhouse-Geisser,0.05,0.0195,4000,pass
+H4 null,"family of 6, merged",F with Greenhouse-Geisser,0.0167,0.00375,4000,pass

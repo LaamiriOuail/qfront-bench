@@ -106,7 +106,7 @@ def test_init_pilot_slice(tmp_path, monkeypatch):
     assert set(tasks.dr) == {"pca", "nca", "umap"}
     snap = yaml.safe_load(open(r / "config_snapshot" / "phase1.yaml"))
     assert snap["factors"]["R"] == [2, 8, 16] and snap["factors"]["encoding"] == ["E1", "E5", "E6"]
-    assert snap["tuning"]["trials"] == 40 and snap["planned_trials"] == 20 and snap["pilot_test_scores"]
+    assert snap["tuning"]["trials"] == 40 and snap["planned_trials"] == 40 and snap["pilot_test_scores"]
     assert snap["factors"]["quantum_model"] == ["fqk", "pqk"] and len(snap["factors"]["classical_model"]) == 3
     assert snap["slice"]["full_factors"]["R"] == [2, 4, 8, 16]
 

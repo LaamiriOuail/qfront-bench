@@ -1,0 +1,11 @@
+check,scenario,reps,share test,share size,share ranks,share all three
+H4 full rule (test at 0.0167),true DR x R SD 0 pt,1000,0.004,0.0,0.977,0.0
+H4 full rule (test at 0.0167),"true DR x R SD 0 pt, arm 4x noisier",1000,0.017,0.005,1.0,0.005
+H4 full rule (test at 0.0167),true DR x R SD 0.5 pt,1000,0.997,0.262,0.985,0.261
+H4 full rule (test at 0.0167),"true DR x R SD 0.5 pt, arm 4x noisier",1000,0.445,0.218,0.999,0.215
+H4 full rule (test at 0.0167),true DR x R SD 1 pt,1000,1.0,0.999,0.997,0.996
+H4 full rule (test at 0.0167),"true DR x R SD 1 pt, arm 4x noisier",1000,0.996,0.987,1.0,0.987
+H4 full rule (test at 0.0167),true DR x R SD 1.5 pt,1000,1.0,1.0,0.998,0.998
+H4 full rule (test at 0.0167),"true DR x R SD 1.5 pt, arm 4x noisier",1000,1.0,1.0,1.0,1.0
+H4 full rule (test at 0.0167),true DR x R SD 2 pt,1000,1.0,1.0,1.0,1.0
+H4 full rule (test at 0.0167),"true DR x R SD 2 pt, arm 4x noisier",1000,1.0,1.0,1.0,1.0

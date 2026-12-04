@@ -11,3 +11,4 @@ logs/
 tasks*.csv
 *.parquet
 campaigns/
+.uv/

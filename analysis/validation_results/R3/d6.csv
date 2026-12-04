@@ -1,0 +1,29 @@
+check,scenario,reps,coverage_of_upper_bound,share_n10,share_n20,share_n30,share_reaching_power_0.8,power_at_n30,verdict
+D6 seed rule,"seed SD 2.0, normal",100000,0.80265,0.97204,0.02796,0.0,1.0,0.97275,pass
+D6 seed rule,"seed SD 2.0, t3",100000,0.48293,0.91632,0.06296,0.02072,1.0,0.97275,fail
+D6 seed rule,"seed SD 2.0, skewed",100000,0.61314,0.8966,0.09498,0.00842,1.0,0.97275,fail
+D6 seed rule,"seed SD 2.0, two datasets, SDs 1 : 2",100000,0.75211,0.95252,0.04743,5e-05,1.0,0.97275,fail
+D6 seed rule,"seed SD 3.0, normal",100000,0.80094,0.35045,0.59224,0.05731,1.0,0.94955,pass
+D6 seed rule,"seed SD 3.0, t3",100000,0.48317,0.6323,0.26644,0.10126,1.0,0.94955,fail
+D6 seed rule,"seed SD 3.0, skewed",100000,0.60874,0.5036,0.36092,0.13548,1.0,0.94955,fail
+D6 seed rule,"seed SD 3.0, two datasets, SDs 1 : 2",100000,0.75508,0.38857,0.53076,0.08067,1.0,0.94955,fail
+D6 seed rule,"seed SD 3.3, normal",100000,0.7994,0.2006,0.64164,0.15776,0.7994,0.9411,pass
+D6 seed rule,"seed SD 3.3, t3",100000,0.48239,0.51761,0.3354,0.14699,0.48239,0.9411,fail
+D6 seed rule,"seed SD 3.3, skewed",100000,0.61227,0.38773,0.40034,0.21193,0.61227,0.9411,fail
+D6 seed rule,"seed SD 3.3, two datasets, SDs 1 : 2",100000,0.75273,0.24727,0.57197,0.18076,0.75273,0.9411,fail
+D6 seed rule,"seed SD 4.0, normal",100000,0.79965,0.04698,0.43372,0.5193,0.95302,0.90955,pass
+D6 seed rule,"seed SD 4.0, t3",100000,0.48346,0.2801,0.42198,0.29792,0.7199,0.90955,fail
+D6 seed rule,"seed SD 4.0, skewed",100000,0.60691,0.19944,0.38492,0.41564,0.80056,0.90955,fail
+D6 seed rule,"seed SD 4.0, two datasets, SDs 1 : 2",100000,0.75642,0.07241,0.43008,0.49751,0.92759,0.90955,fail
+D6 seed rule,"seed SD 4.7, normal",100000,0.80083,0.01015,0.18902,0.80083,0.98985,0.8714,pass
+D6 seed rule,"seed SD 4.7, t3",100000,0.48441,0.13093,0.38466,0.48441,0.86907,0.8714,fail
+D6 seed rule,"seed SD 4.7, skewed",100000,0.61253,0.09209,0.29538,0.61253,0.90791,0.8714,fail
+D6 seed rule,"seed SD 4.7, two datasets, SDs 1 : 2",100000,0.75488,0.01975,0.22537,0.75488,0.98025,0.8714,fail
+D6 seed rule,"seed SD 5.5, normal",100000,0.80011,0.0018,0.05982,0.93838,0.93838,0.82055,pass
+D6 seed rule,"seed SD 5.5, t3",100000,0.48363,0.04785,0.27083,0.68132,0.68132,0.82055,fail
+D6 seed rule,"seed SD 5.5, skewed",100000,0.60854,0.03897,0.18911,0.77192,0.77192,0.82055,fail
+D6 seed rule,"seed SD 5.5, two datasets, SDs 1 : 2",100000,0.75155,0.00452,0.0898,0.90568,0.90568,0.82055,fail
+D6 seed rule,"seed SD 6.0, normal",100000,0.79908,0.00062,0.02742,0.97196,0.0,0.78385,pass
+D6 seed rule,"seed SD 6.0, t3",100000,0.48334,0.0257,0.19977,0.77453,0.0,0.78385,fail
+D6 seed rule,"seed SD 6.0, skewed",100000,0.60843,0.02301,0.13636,0.84063,0.0,0.78385,fail
+D6 seed rule,"seed SD 6.0, two datasets, SDs 1 : 2",100000,0.75151,0.00162,0.04798,0.9504,0.0,0.78385,fail

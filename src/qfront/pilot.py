@@ -220,6 +220,8 @@ def full_task_estimate(r, cfg) -> pd.DataFrame:
         per_r["is_enc"] = (per_r.step.isin(PER_ENC_STEPS | {"surrogate_tune"}) & enc.notna()) if enc is not None \
             else False
         measured_R = sorted(int(x) for x in per_r.R.unique())
+        if not measured_R:                     # a task with no target dimension (nothing finished): nothing to scale
+            continue
         est = once
         for R in full["R"]:
             Rm = next((m for m in measured_R if m >= R), measured_R[-1])

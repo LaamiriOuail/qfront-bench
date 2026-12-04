@@ -35,12 +35,13 @@ def holm(p: dict) -> dict:
 def h1(Y: np.ndarray, factors=anova.FACTORS, B: int = 0, seed: int = 0) -> dict:
     """omega2(DR) - omega2(Enc), tested by the delete-one-dataset jackknife (decision D2): chosen by simulation, where
     the bootstrap rules rejected true null hypotheses in up to 14 % of cases at alpha = 0.05
-    (analysis/calibrate.py). With B > 0, section 7.2's two bootstraps are reported beside it, for every omega squared
+    (analysis/calibrate.py). `estimate` is the jackknife bias-corrected value, the centre of `low`/`high`; `plug_in`
+    is the full-sample value. With B > 0, section 7.2's two bootstraps are reported beside it, for every omega squared
     and for the difference, as percentile intervals: two-stage (datasets, then seeds; generalises) and seeds-only
     (these datasets)."""
     stat = lambda Z: anova.omega2_difference(Z, factors)
     j = anova.jackknife(Y, stat)
-    out = {"estimate": j["estimate"], "corrected": j["corrected"], "low": j["low"], "high": j["high"], "p": j["p"],
+    out = {"estimate": j["corrected"], "plug_in": j["estimate"], "low": j["low"], "high": j["high"], "p": j["p"],
            "omega2": anova.omega2(Y, factors), "anova": anova.decompose(Y, factors),
            "n_datasets": Y.shape[0], "n_seeds": Y.shape[1]}
     if B:
@@ -53,7 +54,7 @@ def h1(Y: np.ndarray, factors=anova.FACTORS, B: int = 0, seed: int = 0) -> dict:
 
         for k, (name, resample_datasets) in enumerate((("two_stage", True), ("seeds_only", False))):
             reps = anova.bootstrap(Y, every, B, seed + k, datasets=resample_datasets)
-            out[name] = anova.interval(j["estimate"], reps[:, -1], "percentile")
+            out[name] = anova.interval(j["corrected"], reps[:, -1], "percentile")
             low, high = np.quantile(reps[:, :-1], [0.025, 0.975], axis=0)
             out["omega2"][f"{name}_low"], out["omega2"][f"{name}_high"] = low, high
     return out
@@ -61,7 +62,8 @@ def h1(Y: np.ndarray, factors=anova.FACTORS, B: int = 0, seed: int = 0) -> dict:
 
 def fanova_shares(Y: np.ndarray, factors=anova.FACTORS) -> pd.Series:
     """Functional-ANOVA split of the cell-mean table (Hutter et al. 2014 as cited in section 7.2): the share of each
-    term in the variance of the mean over datasets and seeds."""
+    term in the variance of the mean over datasets and seeds. Pass the table of the primary specification (logit
+    scale, software-defect family merged) so that the shares are comparable with the primary ANOVA."""
     M = Y.mean(axis=(0, 1))
     total = ((M - M.mean()) ** 2).sum()
     out = {}
@@ -73,25 +75,23 @@ def fanova_shares(Y: np.ndarray, factors=anova.FACTORS) -> pd.Series:
 
 
 def h1_sensitivities(Y: np.ndarray, levels: dict, datasets: list) -> pd.DataFrame:
-    """Section 7.2 robustness: the same difference under each pre-registered variation. `levels` maps factor names to
-    the level lists of Y's axes."""
+    """Section 7.2 robustness: the same difference under each pre-registered variation, each applied to the primary
+    specification (logit scale, software-defect family merged; v0.14), so every row is comparable with the primary
+    estimate. `levels` maps factor names to the level lists of Y's axes."""
     factors = anova.FACTORS
     dr, enc = list(levels["DR"]), list(levels["Enc"])
-    variants = {"logit of balanced accuracy": np.log(np.clip(Y, 1e-3, 1 - 1e-3) / (1 - np.clip(Y, 1e-3, 1 - 1e-3)))}
+    base, _ = merge_family(Y, datasets)
+    base = logit_scale(base)
+    variants = {"software-defect family not merged": logit_scale(Y)}          # section 7.3
     sim = [i for i, e in enumerate(enc) if e in selection.SIMULATED_ENCODINGS]
     if 1 < len(sim) < len(enc):
-        variants["simulated encodings only"] = Y[:, :, :, :, sim]
+        variants["simulated encodings only"] = base[:, :, :, :, sim]
     no_rp = [i for i, d in enumerate(dr) if d != "random_projection"]
     if 1 < len(no_rp) < len(dr):
-        variants["without random projection"] = Y[:, :, no_rp]
+        variants["without random projection"] = base[:, :, no_rp]
     v10 = [i for i, d in enumerate(dr) if d in V10_DR]
     if 1 < len(v10) < len(dr):
-        variants["the six v0.10 DR arms"] = Y[:, :, v10]
-    family = [i for i, d in enumerate(datasets) if d in DEFECT_FAMILY]
-    if len(family) > 1:
-        rest = [i for i in range(len(datasets)) if i not in family]
-        variants["software-defect datasets merged"] = np.concatenate(
-            [Y[rest], Y[family].mean(axis=0, keepdims=True)])
+        variants["the six v0.10 DR arms"] = base[:, :, v10]
     rows = []
     for name, Z in variants.items():
         r = h1(Z, factors)
@@ -100,10 +100,11 @@ def h1_sensitivities(Y: np.ndarray, levels: dict, datasets: list) -> pd.DataFram
 
 
 def h1_per_dataset(Y: np.ndarray, datasets: list, factors=anova.FACTORS) -> pd.DataFrame:
-    """The decomposition within each dataset, its seeds taking the place of the datasets (section 7.2)."""
+    """The decomposition within each dataset, its seeds taking the place of the datasets (section 7.2), on the logit
+    scale of the primary H1 decision (v0.14)."""
     rows = []
     for i, d in enumerate(datasets):
-        Z = Y[i][:, None]                                           # (seed, 1, factors...)
+        Z = logit_scale(Y[i])[:, None]                              # (seed, 1, factors...)
         o = anova.omega2_terms(anova.sums_of_squares(Z, factors), ("DR", "Enc"))
         rows.append({"dataset": d, "omega2_DR": o["DR"]["omega2_within"], "omega2_Enc": o["Enc"]["omega2_within"]})
     return pd.DataFrame(rows)
@@ -185,13 +186,22 @@ def h3(rows: pd.DataFrame, seeds: list, delta: float = DELTA, encodings=None, me
 
 def h3_n_train(rows: pd.DataFrame, seeds: list, delta: float = DELTA, reference: int = 1000) -> dict:
     """Section 5: N_train as a covariate. Dataset mean gap regressed on the training-set size; the intercept is the
-    gap at N_train = `reference`, with its t-interval (df = datasets - 2)."""
-    r = h3(rows, seeds, delta)
+    gap at N_train = `reference`, with its t-interval (df = datasets - 2).
+
+    The regression uses the datasets themselves, not the merged family unit of the primary test: a merged unit has no
+    single training-set size (jm1 trains on 1 000 rows, kc2 on about 300), so the merge does not apply to a covariate
+    defined per dataset. `n_train` is averaged over the analysed seeds only."""
+    r = h3(rows, seeds, delta, merge_family=False)
     m = r["dataset_means"]
-    n = rows.groupby("dataset").n_train.mean().reindex(m.index) if "n_train" in rows else None
-    if n is None or len(m) < 3 or n.nunique() < 2:
-        return {**r, "mean": np.nan, "ci90_low": np.nan, "ci90_high": np.nan, "p": np.nan, "p_tost": np.nan,
-                "slope_per_1000_rows": np.nan}
+    nan = {**r, "mean": np.nan, "ci90_low": np.nan, "ci90_high": np.nan, "p": np.nan, "p_tost": np.nan,
+           "slope_per_1000_rows": np.nan}
+    if "n_train" not in rows or len(m) < 3:
+        return nan
+    n = rows[rows.seed.isin(seeds)].groupby("dataset").n_train.mean().reindex(m.index)
+    keep = n.notna() & m.notna()                       # a dataset without a training size cannot enter the regression
+    m, n = m[keep], n[keep]
+    if len(m) < 3 or n.nunique() < 2:
+        return nan
     X = np.column_stack([np.ones(len(m)), (n.to_numpy(float) - reference) / 1000])
     beta = np.linalg.lstsq(X, m.to_numpy(float), rcond=None)[0]
     df = len(m) - 2
@@ -213,7 +223,7 @@ def h3_sensitivities(complete: pd.DataFrame, imputed: pd.DataFrame, seeds: list)
                 f"cells with classical validation BA >= {NEAR_CHANCE}": (complete, {"near_chance": NEAR_CHANCE}),
                 "failed cells imputed at chance": (imputed, {})}
     results = [(name, h3(rows, seeds, **kw)) for name, (rows, kw) in variants.items()]
-    results.append(("N_train as a covariate (gap at 1 000 rows)", h3_n_train(complete, seeds)))
+    results.append(("N_train as a covariate (gap at 1 000 rows, datasets not merged)", h3_n_train(complete, seeds)))
     out = []
     for name, r in results:
         out.append({"variant": name, **{k: r[k] for k in ("delta", "mean", "ci90_low", "ci90_high", "p", "p_tost",

@@ -38,7 +38,7 @@ from qfront.encodings.states import E6_LAYERS, encode, n_qubits
 from qfront.kernels import quantum as qk
 from qfront.kernels.surrogates import poly2, rbf
 from qfront.metrics import kernel_diag as kd
-from qfront.metrics.expressivity import entangling, expressibility
+from qfront.metrics.expressivity import entangling, expressibility_both
 from qfront.metrics.preservation import coranking, label_tc, preservation, recon_error
 from qfront.metrics.scores import predictive
 from qfront.models import KernelBuilder, tune_classical, tune_poly2, tune_quantum, tune_twin
@@ -454,14 +454,16 @@ def _quantum_metrics(enc, R, m, b, Ztr, ytr, K_rbf, art, rng, device, nq) -> dic
         return out
 
     def expr():
-        value, hist = expressibility(b["Kfid"], nq, rng(R, enc, m, "expr"))
-        art[f"{enc}_{m}_fidelity_hist"] = hist
-        return {"expressibility": value}
+        # one sample of pairs: the pre-registered KL and the bounded total variation beside it (metrics/expressivity)
+        e = expressibility_both(b["Kfid"], nq, rng(R, enc, m, "expr"))
+        art[f"{enc}_{m}_fidelity_hist"] = e["hist"]
+        return {"expressibility": e["expressibility"], "expressibility_tv": e["expressibility_tv"]}
 
     def expr_uniform():
         U = rng(R, enc, m, "uniform").uniform(-1, 1, (min(1000, len(Ztr)), R))
         Ku = KernelBuilder(enc, U, U[:1], U[:1], device=device).gram("fqk", s, "tr")
-        return {"expressibility_uniform": expressibility(Ku, nq, rng(R, enc, m, "expr_u"))[0]}
+        e = expressibility_both(Ku, nq, rng(R, enc, m, "expr_u"))
+        return {"expressibility_uniform": e["expressibility"], "expressibility_uniform_tv": e["expressibility_tv"]}
 
     def spectrum():
         art[f"{enc}_{m}_spectrum"] = _spectrum(K)

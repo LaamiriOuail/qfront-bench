@@ -20,7 +20,7 @@
 \large A Pre-Registered Protocol for a Variance-Decomposition Benchmark of Dimensionality Reduction,
 Encoding and Quantum Kernels, from Noiseless to Noisy Simulation}
 \author{[Authors to be added]}
-\date{Protocol draft v0.15 \textperiodcentered{} 3 December 2026}
+\date{Protocol draft v0.16 \textperiodcentered{} 4 December 2026}
 
 \begin{document}
 \maketitle
@@ -226,7 +226,7 @@ number of components used first \cite{huang2022comprehensive} (Sec.~\ref{sec:var
 \item[L3 Scaling.] Min-max to $[-1,1]$ fitted on the training subsample; the bandwidth $s$ rescales the input before
 the circuit \cite{florezablan2025similarity,tekeli2026zz}.
 \item[L4 Encoding and L5 kernel.] Six encodings and two kernels (Sec.~\ref{sec:enc}).
-\item[L6 Classifier.] Support vector machine with balanced class weights; $T = 20$ random-search trials per model on
+\item[L6 Classifier.] Support vector machine with balanced class weights; $T = 40$ random-search trials per model (20 before the pilot) on
 one validation split\dec (Table~\ref{tab:hp}), with the budget's sufficiency tested in the pilot (Table~\ref{tab:pilotrules}); equal tuning budgets for all models \cite{bowles2024better}, each side with one fixed first trial ($s = \pi/4$; RBF $\gamma = (\pi/4)^2$)\dec;
 trials tied on validation are chosen at random, and the random draws depend on the dataset as well as the seed and cell. One
 validation split replaces inner cross-validation because each fold would refit the DR and rebuild every kernel; seeds
@@ -268,12 +268,23 @@ criteria fixed beforehand. Treating the six related software-defect datasets as 
 false-positive rates of the tests of H1 (0.106), H3 (up to 0.116), H4 (0.315) and of the Holm family (0.232) at $\alpha=0.05$; averaging
 them into one unit restored the nominal level, so this is now the primary analysis, and H1 is decided on the logit scale. The
 seed-count rule holds only for normally distributed seed noise, and H1 keeps a rate of about 0.09 when dataset noise is very unequal.
+Re-run with three target dimensions (4\,000 replicates, before any pilot or core result), H1, H4 and the Holm family
+held their level with the family merged (0.048, 0.020 and 0.036 at $\alpha = 0.05$). H1 keeps two limits: very unequal
+dataset noise (0.077) and dataset-by-encoding noise three times larger than the rest (0.062; 0.027 at
+$\alpha = 0.0167$), the latter also present with four target dimensions.
 
 \textbf{Confirmatory scope (3 December 2026, before any pilot or core data)}\dec. H1, H3 and H4 are tested on
 $R \in \{2,4,8\}$ (288 quantum and 72 classical cells per dataset and seed), because $R = 16$ does not fit the compute
 available. $R = 16$ is a later extension of the same tasks and is exploratory. The pilot and the core run on a virtual
-private server; the pilot slice runs at $R \in \{2,8\}$ and the five arms outside it are timed at $R = 8$. Where the
+private server (the core moved to the Toubkal HPC after the pilot, below); the pilot slice runs at $R \in \{2,8\}$ and the five arms outside it are timed at $R = 8$. Where the
 text below mentions $R = 16$ or the Toubkal HPC, it describes the full design and the plan for that extension.
+
+\textbf{Pilot values (4 December 2026, after the pilot, before any core result)}\dec. Seed standard deviation of
+$\Delta$ 0.49 point (80\,\% upper bound 0.59): ten core seeds. Going from 20 to 40 trials gained 0.44 (E5) and 0.41 (E6)
+point for the projected kernel, above $\delta/4$: 40 trials for every model. $C$ or the projected-kernel $\gamma$ lay at
+a range end too often, mostly the upper one: both upper ends are raised by one decade (the factor is a decision). The
+core now runs on the Toubkal HPC with one core per task; the pilot ran on the virtual private server and did not tune
+at $R = 4$.
 
 \textbf{Iteration limits.} NCA runs for at most 500 iterations and FastICA for at most 1\,000\dec. At scikit-learn's
 default of 50, 51 of 120 NCA fits stopped before convergence in a check on training subsamples only; none needed more
@@ -295,8 +306,8 @@ early stopping with patience 10 \cite{odagiu2025learning} on a 10\% hold-out of 
 Model & Search space \\
 \midrule
 FQK-SVM & bandwidth $s \in 10^{[-2,1]}$, always including $s = \pi/4$, the default angle range of \cite{bowles2024better};
-$C \in 10^{[-2,3]}$. One $s$ draw is shared by FQK and PQK, so both read the same states \\
-PQK-SVM & $s$ as above; $\gamma \in 10^{[-3,1]}$; $C$ \\
+$C \in 10^{[-2,4]}$. One $s$ draw is shared by FQK and PQK, so both read the same states \\
+PQK-SVM & $s$ as above; $\gamma \in 10^{[-3,2]}$; $C$ \\
 C0 linear SVM & $C$ \\
 C1 RBF-SVM & $\gamma \in 10^{[-4,2]}$, matched to the $s$ range through $\gamma \approx s^2$, since
 $\prod_i \cos^2(s\Delta_i) \approx e^{-s^2\|\Delta\|^2}$ for E1 at small $s$ \cite{florezablan2025similarity}; $C$ \\
@@ -691,7 +702,8 @@ Random projection guards against reading a dimension effect as a DR effect. Own 
 (Fig.~\ref{fig:metrics}), and a ``best'' front end is always stated with its circuit and compute cost.
 
 \section{Compute and timeline}
-The full design, including $R = 16$, was planned for the Toubkal HPC; the confirmatory scope runs on a virtual private server. One task is one (dataset, seed, DR arm) and covers every $R$, encoding and model
+The pilot ran on a virtual private server; the confirmatory core runs on the Toubkal HPC with one core per task, and
+$R = 16$ is a later extension of the same tasks (the estimates below are the planning figures made before the pilot). One task is one (dataset, seed, DR arm) and covers every $R$, encoding and model
 for that arm: 2\,480 independent tasks at ten core seeds, each with 16\,GB and eight cores until the pilot fixes
 both. A task saves each $R$ as it finishes and resumes at the first unfinished $R$ when the queue's 24-hour limit
 stops it, so the time limit never loses work. The dominant cost, the 16-qubit E5 and E6 kernels, is estimated at about

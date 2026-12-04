@@ -90,7 +90,7 @@ def analyse(campaign, out=None, B: int = 2000, n_core: int | None = None, R: lis
             per.append(hy.h1_per_dataset(Yd, ok).assign(n_seeds=len(own)))
         save("h1_per_dataset.csv", pd.concat(per, ignore_index=True))
         save("h4_curves.csv", hy.dr_by_r(Y, kept, f["dr"], f["R"]))
-        save("h1_fanova.csv", hy.fanova_shares(Y).rename_axis("term").reset_index())
+        save("h1_fanova.csv", hy.fanova_shares(hy.logit_scale(Ym)).rename_axis("term").reset_index())
         save("h4_rank_changes.csv", r4["rank_changes"])
         for _, h in table.iterrows():
             findings.append({"id": h.hypothesis, "claim": h.claim, "quantity": h.quantity, "estimate": h.estimate,
@@ -194,7 +194,10 @@ def analyse(campaign, out=None, B: int = 2000, n_core: int | None = None, R: lis
             f"**Status: {status}.**" + ("" if not why else " Reasons:"), *[f"- {w}" for w in why], "",
             "## 1. Design check", "", _md(pd.DataFrame([counts])), "",
             _md(chk["inconsistent"]), "",
-            f"Balanced seeds: {seeds}. Datasets in the core array: {len(kept)}; dropped: {dropped or 'none'}.", "",
+            f"Balanced seeds: {seeds}. Datasets in the core array: {len(kept)}; dropped: {dropped or 'none'}.",
+            *(["**Warning: the core array keeps fewer datasets than the campaign has (decision D5, complete case): "
+               f"{len(dropped)} dropped for a missing or failed cell, so H1 and H4 are computed on the remaining "
+               f"{len(kept)}.**"] if dropped else []), "",
             "## Findings", "",
             _md(findings[findings.id.isin(["H1", "H3", "H4", "H3-bayes"])][
                 [c for c in ("id", "claim", "estimate", "ci_low", "ci_high", "p_holm", "result", "status")
