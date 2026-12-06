@@ -324,3 +324,22 @@ def test_retry_moves_failed_R_aside(tmp_path, monkeypatch):
     assert not (out / "R4.parquet").exists() and (out / "R2.parquet").exists() and not (out / "DONE.json").exists()
     assert (out / "failed_attempts" / "0" / "R4.parquet").exists()
     assert (out / "failed_attempts" / "0" / "R4_predictions.npz").exists()
+
+
+def test_accepted_commits_pass_the_one_commit_check(tmp_path):
+    d = _campaign(tmp_path)
+    p = d / "results" / "a__s1__pca" / "R2.parquet"
+    t = pd.read_parquet(p)
+    t["git_commit"] = "98e64fd"
+    t.loc[t.index[: len(t) // 2], "git_commit"] = "3a280f4"
+    t.to_parquet(p)
+    for q in (d / "results").glob("*/R*.parquet"):
+        if q != p:
+            u = pd.read_parquet(q)
+            u["git_commit"] = "98e64fd"
+            u.to_parquet(q)
+    data = assemble.load(d)
+    args = (data["rows"], data["tasks"], data["cfg"])
+    assert (assemble.check(*args)["inconsistent"].check == "one code commit").any()
+    assert not len(assemble.check(*args, accept_commits=("98e64fd", "3a280f4"))["inconsistent"])
+    assert (assemble.check(*args, accept_commits=("98e64fd",))["inconsistent"].check == "one code commit").any()

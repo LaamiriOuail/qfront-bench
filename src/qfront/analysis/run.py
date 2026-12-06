@@ -34,7 +34,8 @@ def _md(t: pd.DataFrame, n: int | None = None) -> str:
                                    for r in t.itertuples(index=False, name=None))
 
 
-def analyse(campaign, out=None, B: int = 2000, n_core: int | None = None, R: list[int] | None = None) -> str:
+def analyse(campaign, out=None, B: int = 2000, n_core: int | None = None, R: list[int] | None = None,
+            accept_commits: tuple = ()) -> str:
     data = assemble.load(campaign)
     rows, cfg, tasks = data["rows"], data["cfg"], data["tasks"]
     if R:                                       # protocol section 0.18: analyse a set of target dimensions
@@ -44,12 +45,14 @@ def analyse(campaign, out=None, B: int = 2000, n_core: int | None = None, R: lis
     save = lambda name, t: t.to_csv(out / name, index=False)
 
     # 1. completeness and consistency
-    chk = assemble.check(rows, tasks, cfg)
+    chk = assemble.check(rows, tasks, cfg, tuple(accept_commits))
     for k, v in chk.items():
         if isinstance(v, pd.DataFrame):
             v.to_csv(out / "completeness" / f"{k}.csv", index=False)
     why = assemble.blockers(chk, rows, cfg)
     status = "exploratory" if why else "confirmatory"
+    accepted = [f"Code commits accepted as equivalent by the deviation log (section 14): {', '.join(accept_commits)}.", ""] \
+        if accept_commits else []
     n_core = n_core or cfg.get("seeds", {}).get("n_core")
     seeds = assemble.balanced_seeds(rows, n_core)
     if not why and not n_core:
@@ -191,7 +194,7 @@ def analyse(campaign, out=None, B: int = 2000, n_core: int | None = None, R: lis
     save("findings.csv", findings)
     counts = {k: (v if isinstance(v, int) else len(v)) for k, v in chk.items()}
     head = [f"# Analysis of {data['dir'].name}", "",
-            f"**Status: {status}.**" + ("" if not why else " Reasons:"), *[f"- {w}" for w in why], "",
+            f"**Status: {status}.**" + ("" if not why else " Reasons:"), *[f"- {w}" for w in why], "", *accepted,
             "## 1. Design check", "", _md(pd.DataFrame([counts])), "",
             _md(chk["inconsistent"]), "",
             f"Balanced seeds: {seeds}. Datasets in the core array: {len(kept)}; dropped: {dropped or 'none'}.",
@@ -217,8 +220,11 @@ def main(argv=None):
     p.add_argument("--n-core", type=int, help="seeds 1..N of the balanced analyses (default: seeds.n_core)")
     p.add_argument("--R", nargs="+", type=int, help="analyse only these target dimensions; confirmatory only for "
                                                     "the pre-registered scope analysis.confirmatory_R (section 0.18)")
+    p.add_argument("--accept-commits", nargs="+", default=[], metavar="SHA",
+                   help="code commits that the deviation log (section 14) declares equivalent; the one-commit check "
+                        "passes when the rows carry only these")
     a = p.parse_args(argv)
-    analyse(a.campaign, a.out, a.bootstrap, a.n_core, a.R)
+    analyse(a.campaign, a.out, a.bootstrap, a.n_core, a.R, a.accept_commits)
     print(f"written to {Path(a.out) if a.out else Path(a.campaign) / 'analysis'}")
 
 

@@ -64,8 +64,12 @@ def _key(df: pd.DataFrame) -> pd.DataFrame:
     return df.assign(encoding=df["encoding"].astype(object).where(df["encoding"].notna(), "-"))
 
 
-def check(rows: pd.DataFrame, tasks: pd.DataFrame, cfg: dict) -> dict:
-    """Tables of everything that stands between these rows and a confirmatory analysis."""
+def check(rows: pd.DataFrame, tasks: pd.DataFrame, cfg: dict, accept_commits: tuple = ()) -> dict:
+    """Tables of everything that stands between these rows and a confirmatory analysis.
+
+    `accept_commits`: code commits (full or abbreviated) that the deviation log (protocol section 14) declares
+    equivalent for this campaign. The one-commit check passes when the rows carry only these commits, and fails when
+    they carry any other."""
     exp = _key(expected(tasks, cfg))
     got = _key(rows)
     dup = got[got.duplicated(CELL, keep=False)][CELL]
@@ -90,7 +94,11 @@ def check(rows: pd.DataFrame, tasks: pd.DataFrame, cfg: dict) -> dict:
     same("dataset", "data_sha256", "one data version per dataset")
     same(["dataset", "seed"], "preprocessed_sha256", "one preprocessed matrix per (dataset, seed)")
     same(None, "config_sha256", "one configuration")
-    same(None, "git_commit", "one code commit")
+    commits = set(got["git_commit"].dropna().astype(str)) if "git_commit" in got else set()
+    if accept_commits and commits and all(any(c.startswith(a) or a.startswith(c) for a in accept_commits) for c in commits):
+        pass                                                   # every commit is one the deviation log accepts
+    else:
+        same(None, "git_commit", "one code commit")
     for c in [c for c in got.columns if c.startswith("v_")]:
         same(None, c, f"one version of {c[2:]}")
     if "identity_check_maxdev" in got and (got.identity_check_maxdev > 1e-8).any():
