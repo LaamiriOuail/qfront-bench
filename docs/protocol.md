@@ -952,7 +952,7 @@ Any change after v1.0 is logged here with its date, the reason, and whether it h
 
 | Date | Change | Reason | Before/after results |
 |---|---|---|---|
-| — | — | — | — |
+| 2026-12-06 | `ICAArm` (FastICA): when the plain fit fails, it is repeated on the training columns that are not constant (`dr_ica_dropped_constant_columns` records how many). Fits that worked are unchanged, bit for bit. The 18 core tasks that failed (Fashion-MNIST shirt vs dress, FastICA, 18 of 20 seeds, 1,368 cells) are re-run with the new commit; their first attempt stays in `failed_attempts/` | Pixels that are blank in every training image are constant after standardising; scikit-learn 1.8 `FastICA(whiten="unit-variance")` then returns sources of zero variance and stops with `ValueError: A has a NaN entry`, at every R and with either whitening solver. Reproduced offline; the fix uses no outcome | After the core run (the failure was seen in its results). The change uses only training-column variances, no accuracy or score |
 
 ## 15. Source verification status and readiness for v1.0
 

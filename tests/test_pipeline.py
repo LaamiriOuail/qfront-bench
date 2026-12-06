@@ -84,3 +84,29 @@ def test_end_to_end_smoke():
     q = ok[ok.side == "quantum"]
     assert len(q) == 2 * 3 * 2 and q.test_balanced_accuracy.between(0, 1).all()
     assert (ok.test_balanced_accuracy > 0.55).any()
+
+
+def test_fastica_survives_constant_columns():
+    """Blank pixels (constant training columns) made FastICA return zero-variance sources and fail with NaN."""
+    from sklearn.decomposition import FastICA
+    rng = np.random.default_rng(0)
+    X = rng.random((300, 200)) * (rng.random((300, 200)) < 0.5) * rng.random(200)     # sparse, pixel-like
+    X[:, :3] = 0
+    s = X.std(0)
+    Z = (X - X.mean(0)) / np.where(s == 0, 1, s)
+    with pytest.raises(ValueError):                                                    # plain FastICA fails here
+        FastICA(n_components=2, whiten="unit-variance", random_state=0, max_iter=1000).fit(Z)
+    a = make_arm("fastica", 2, 0).fit(Z)
+    out = a.transform(Z[:5])
+    assert out.shape == (5, 2) and np.isfinite(out).all()
+    assert a.info()["ica_dropped_constant_columns"] == 3
+    assert np.allclose(a.transform(Z).std(0), 1.0)
+
+
+def test_fastica_unchanged_without_constant_columns():
+    from sklearn.decomposition import FastICA
+    rng = np.random.default_rng(2)
+    Z = rng.normal(size=(80, 8))
+    plain = FastICA(n_components=3, whiten="unit-variance", random_state=0, max_iter=1000).fit(Z).transform(Z)
+    a = make_arm("fastica", 3, 0).fit(Z)
+    assert np.array_equal(a.transform(Z), plain) and a.info()["ica_dropped_constant_columns"] == 0

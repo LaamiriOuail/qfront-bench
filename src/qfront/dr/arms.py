@@ -117,11 +117,43 @@ def _iterations(est) -> dict:
 
 
 class ICAArm(_SK):                                   # FastICA, as in Alomari & Kumar 2023 (LR140)
+    """Fitted as before; only when that fit fails does it refit on the columns that vary in the training subsample.
+
+    Constant columns (pixels that are blank in every training image of Fashion-MNIST) make scikit-learn's FastICA
+    return sources of zero variance, and the division by that variance ends in "A has a NaN entry". The fallback
+    leaves every fit that worked unchanged (deviation log, section 14)."""
+
     def __init__(self, R, seed):
-        super().__init__(FastICA(n_components=R, whiten="unit-variance", random_state=seed, max_iter=1000))
+        self.R, self.seed = R, seed
+        super().__init__(self._new())
+        self.keep = None                             # columns kept by the fallback; None = all
+
+    def _new(self):
+        return FastICA(n_components=self.R, whiten="unit-variance", random_state=self.seed, max_iter=1000)
+
+    def _sound(self, Z):
+        try:
+            S = self.est.transform(Z)
+        except ValueError:
+            return False
+        return bool(np.isfinite(S).all() and (S.std(0) > 0).all())
+
+    def fit(self, Z, y=None):
+        try:
+            self.est.fit(Z)
+            if self._sound(Z):
+                return self
+        except ValueError:
+            pass
+        self.keep = Z.std(0) > 0
+        self.est = self._new().fit(Z[:, self.keep])
+        return self
+
+    def transform(self, Z):
+        return self.est.transform(Z if self.keep is None else Z[:, self.keep])
 
     def info(self):
-        return _iterations(self.est)
+        return {**_iterations(self.est), "ica_dropped_constant_columns": 0 if self.keep is None else int((~self.keep).sum())}
 
 
 class NCAArm(_SK):                                   # non-square d x D projection (Goldberger et al. 2004, LR149)
