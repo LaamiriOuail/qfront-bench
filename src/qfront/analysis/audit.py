@@ -8,9 +8,14 @@ exceeds delta. A gain counts as quantum-attributable only if it passes all four:
 1. parameter-matched control: a linear SVM on random Fourier features of an RBF kernel (scikit-learn RBFSampler) with
    as many features as the quantum state has amplitudes, 2^n_qubits, tuned with the same budget and ranges as the RBF
    SVM [decision 2026-12-07; LR148 pairs each QSVM with "an RBF-SVM and a random-feature kernel approximation"];
-2. the tuned RBF SVM and the tuned degree-2 polynomial kernel already in the results; the stronger of the two;
+2. the tuned RBF SVM and the tuned degree-2 polynomial kernel already in the results; in each seed the one with the
+   better VALIDATION score (ties averaged). (Corrected 2026-12-07: the first run took the better TEST score, which
+   used the test set to choose the control.)
 3. the circuit's Gaussian twin already in the results (simulated encodings). A closed-form encoding (E1, E2, E3) is
-   classical by construction, so its gain fails this check by definition;
+   classical by construction. Reported two ways, because the protocol does not say how seeds that select a closed form
+   count (corrected 2026-12-07): strict, where a closed form in any seed fails the cell (`pass_twin`, `survived`), and
+   per seed, where the gain over the twin is averaged over the seeds that selected a simulated encoding
+   (`pass_twin_sim`, `survived_sim`);
 4. regularisation sweep: an RBF SVM over a fixed grid of C x gamma one decade wider than the tuning ranges on each side,
    chosen on validation and scored once on test [decision 2026-12-07; LR148 varies "SVM bandwidth"].
 
@@ -90,6 +95,12 @@ def _selected_q(rows: pd.DataFrame) -> pd.DataFrame:
                                            n_qubits=("n_qubits", "max"))
 
 
+def _val_best(g: pd.DataFrame) -> pd.Series:
+    """Per (dataset, seed, DR, R): mean test score of the rows of `g` that share the best validation score."""
+    top = g[g.val_ba >= g.groupby(selection.KEYS).val_ba.transform("max") - selection.TIE_TOL]
+    return top.groupby(selection.KEYS).test_balanced_accuracy.mean()
+
+
 def unit_table(rows: pd.DataFrame, cells: pd.DataFrame, seeds) -> pd.DataFrame:
     """Checks 2 and 3 for every (cell, seed): everything that the results already contain."""
     ok = selection.ok_rows(rows)
@@ -99,15 +110,16 @@ def unit_table(rows: pd.DataFrame, cells: pd.DataFrame, seeds) -> pd.DataFrame:
     c = selection.selected(ok, "classical").test.rename("c_star")
     by = lambda side, model: ok[(ok.side == side) & (ok.model == model)].set_index(selection.KEYS).test_balanced_accuracy
     rbf, poly = by("classical", "rbf_svm"), by("surrogate", "poly2")
+    both = ok[((ok.side == "classical") & (ok.model == "rbf_svm")) | ((ok.side == "surrogate") & (ok.model == "poly2"))]
     tw = ok[(ok.side == "surrogate") & (ok.model == "twin")]
-    t = q.join(c).join(rbf.rename("rbf")).join(poly.rename("poly2")).reset_index()
+    t = q.join(c).join(rbf.rename("rbf")).join(poly.rename("poly2")).join(_val_best(both).rename("kernels")).reset_index()
 
     def twin(r):
         if any(e in CLOSED for e in r.encodings):
             return np.nan                       # classical by construction: the check fails
         m = tw[(tw.dataset == r.dataset) & (tw.seed == r.seed) & (tw.dr == r.dr) & (tw.R == r.R)
                & tw.encoding.isin(r.encodings)]
-        return m.test_balanced_accuracy.max() if len(m) else np.nan
+        return m.loc[m.val_ba >= m.val_ba.max() - selection.TIE_TOL, "test_balanced_accuracy"].mean() if len(m) else np.nan
 
     t["twin"] = t.apply(twin, axis=1)
     t["closed_form"] = t.encodings.map(lambda e: any(x in CLOSED for x in e))
@@ -117,7 +129,7 @@ def unit_table(rows: pd.DataFrame, cells: pd.DataFrame, seeds) -> pd.DataFrame:
 def summarise(units: pd.DataFrame, delta: float = DELTA) -> pd.DataFrame:
     """Per cell: mean gain over each control, and whether each check and all four pass."""
     u = units.copy()
-    u["gain_kernels"] = 100 * (u.q - u[["rbf", "poly2"]].max(axis=1))
+    u["gain_kernels"] = 100 * (u.q - u.kernels)
     u["gain_twin"] = 100 * (u.q - u.twin)
     for k in ("rff", "sweep"):
         u[f"gain_{k}"] = 100 * (u.q - u[k]) if k in u else np.nan
@@ -129,8 +141,10 @@ def summarise(units: pd.DataFrame, delta: float = DELTA) -> pd.DataFrame:
     g = g.join(u.assign(m=u.twin.isna()).groupby(CELL).m.any().rename("twin_missing"))
     for k in ("rff", "kernels", "twin", "sweep"):
         g[f"pass_{k}"] = g[f"gain_{k}"] > delta
-    g.loc[g.twin_missing, "pass_twin"] = False            # a closed form in any seed: classical by construction
+    g["pass_twin_sim"] = g.gain_twin > delta               # mean over the seeds that selected a simulated encoding
+    g.loc[g.twin_missing, "pass_twin"] = False            # strict: a closed form in any seed fails the cell
     g["survived"] = g[["pass_rff", "pass_kernels", "pass_twin", "pass_sweep"]].all(axis=1)
+    g["survived_sim"] = g[["pass_rff", "pass_kernels", "pass_twin_sim", "pass_sweep"]].all(axis=1)
     return g.reset_index()
 
 
@@ -168,9 +182,10 @@ def main(argv=None):
     p.add_argument("--out")
     a = p.parse_args(argv)
     res = run(a.campaign, a.analysis, a.out)
-    print(f"{len(res)} cells audited; {int(res.survived.sum())} gains survived all four checks")
+    print(f"{len(res)} cells audited; gains surviving all four checks: {int(res.survived.sum())} (strict twin rule), "
+          f"{int(res.survived_sim.sum())} (twin rule per seed)")
     print(res[["dataset", "dr", "R", "gain_cstar", "gain_rff", "gain_kernels", "gain_twin", "gain_sweep",
-               "survived"]].round(2).to_string(index=False))
+               "survived", "survived_sim"]].round(2).to_string(index=False))
 
 
 if __name__ == "__main__":

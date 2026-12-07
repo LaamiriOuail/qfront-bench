@@ -7,9 +7,9 @@ TUNE = {"trials": 4, "svm_C": {"log10_low": -2.0, "log10_high": 4.0},
         "rbf_gamma": {"log10_low": -4.0, "log10_high": 2.0}, "class_weight": "balanced"}
 
 
-def _units(q, rbf, poly2, twin, rff, sweep, closed=False, seeds=10):
+def _units(q, rbf, poly2, twin, rff, sweep, closed=False, seeds=10, kernels=None):
     return pd.DataFrame({"dataset": "d", "dr": "pca", "R": 2, "seed": range(1, seeds + 1), "q": q, "c_star": q - 0.02,
-                         "rbf": rbf, "poly2": poly2, "twin": np.nan if closed else twin, "rff": rff, "sweep": sweep,
+                         "rbf": rbf, "poly2": poly2, "kernels": rbf if kernels is None else kernels, "twin": np.nan if closed else twin, "rff": rff, "sweep": sweep,
                          "closed_form": closed, "encodings": [("E1",) if closed else ("E5",)] * seeds,
                          "n_qubits": 2})
 
@@ -42,3 +42,21 @@ def test_controls_run_and_sweep_is_one_decade_wider():
         assert 0.0 <= v <= 1.0
     Cs, gs = audit.sweep_grid(TUNE)
     assert np.isclose(Cs[0], 1e-3) and np.isclose(Cs[-1], 1e5) and np.isclose(gs[0], 1e-5) and np.isclose(gs[-1], 1e3)
+
+
+def test_kernel_control_is_chosen_on_validation_not_on_test():
+    keys = dict(dataset="d", seed=1, dr="pca", R=2)
+    row = lambda side, model, enc, val, test: {**keys, "side": side, "model": model, "encoding": enc, "val_ba": val,
+                                               "test_balanced_accuracy": test, "n_qubits": 2, "status": "ok"}
+    rows = pd.DataFrame([row("quantum", "fqk", "E5", 0.9, 0.80), row("classical", "rbf_svm", None, 0.85, 0.70),
+                         row("surrogate", "poly2", None, 0.80, 0.90),     # better on test, worse on validation
+                         row("surrogate", "twin", "E5", 0.7, 0.75)])
+    u = audit.unit_table(rows, pd.DataFrame({"dataset": ["d"], "dr": ["pca"], "R": [2]}), [1])
+    assert u.kernels.iloc[0] == 0.70 and u.twin.iloc[0] == 0.75
+
+
+def test_twin_rule_is_reported_both_ways():
+    u = _units(0.80, 0.70, 0.70, 0.70, 0.70, 0.70)
+    u.loc[0, "twin"], u.loc[0, "closed_form"] = np.nan, True              # one seed selected a closed form
+    r = audit.summarise(u)
+    assert not r.survived.iloc[0] and bool(r.survived_sim.iloc[0])
