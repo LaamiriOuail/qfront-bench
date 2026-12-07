@@ -148,7 +148,7 @@ def summarise(units: pd.DataFrame, delta: float = DELTA) -> pd.DataFrame:
     return g.reset_index()
 
 
-def run(campaign, analysis, out=None, delta: float = DELTA) -> pd.DataFrame:
+def run(campaign, analysis, out=None, delta: float = DELTA, cells_file=None, seeds=None) -> pd.DataFrame:
     from qfront.analysis import assemble
     from qfront.campaign import task_key
 
@@ -157,8 +157,12 @@ def run(campaign, analysis, out=None, delta: float = DELTA) -> pd.DataFrame:
     rows = rows[rows.R.isin(cfg["analysis"]["confirmatory_R"])]
     tune = cfg["tuning"]
     analysis = Path(analysis)
-    cells = cells_to_audit(pd.read_csv(analysis / "per_cell_gaps.csv"), delta)
-    seeds = assemble.balanced_seeds(rows, cfg.get("seeds", {}).get("n_core") or 10)
+    if cells_file:          # replication: the cells chosen on the original seeds, audited on this campaign's seeds
+        cells = cells_to_audit(pd.read_csv(cells_file), delta)
+        seeds = list(seeds) if seeds else sorted(rows.seed.unique())
+    else:
+        cells = cells_to_audit(pd.read_csv(analysis / "per_cell_gaps.csv"), delta)
+        seeds = list(seeds) if seeds else assemble.balanced_seeds(rows, cfg.get("seeds", {}).get("n_core") or 10)
     units = unit_table(rows, cells, seeds)
     rff, sweep = [], []
     for r in units.itertuples():
@@ -169,7 +173,10 @@ def run(campaign, analysis, out=None, delta: float = DELTA) -> pd.DataFrame:
         sweep.append(sweep_control(Z, y, tune))
     units["rff"], units["sweep"] = rff, sweep
     res = summarise(units, delta)
+    if cells_file:
+        res = res.merge(cells.rename(columns={"mean_delta": "gain_original"}), on=CELL, how="left")
     out = Path(out) if out else analysis
+    out.mkdir(parents=True, exist_ok=True)
     units.assign(encodings=units.encodings.map(" ".join)).to_csv(out / "audit_units.csv", index=False)
     res.to_csv(out / "audit.csv", index=False)
     return res
@@ -180,8 +187,15 @@ def main(argv=None):
     p.add_argument("campaign")
     p.add_argument("--analysis", required=True, help="the confirmatory analysis folder (has per_cell_gaps.csv)")
     p.add_argument("--out")
+    p.add_argument("--cells", help="per_cell_gaps.csv of the ORIGINAL analysis: audit those cells on the seeds of this "
+                                   "campaign (replication on fresh seeds)")
+    p.add_argument("--seeds", help="seeds to use, e.g. 301-310 (default: the balanced seeds of the campaign)")
     a = p.parse_args(argv)
-    res = run(a.campaign, a.analysis, a.out)
+    from qfront.campaign import _seeds
+    res = run(a.campaign, a.analysis, a.out, cells_file=a.cells, seeds=_seeds(a.seeds) if a.seeds else None)
+    if a.cells:
+        print(f"replication: {int((res.gain_cstar > DELTA).sum())} of {len(res)} cells again have a mean gain above "
+              f"{DELTA} point; mean gain {res.gain_original.mean():.2f} on the original seeds, {res.gain_cstar.mean():.2f} on these")
     print(f"{len(res)} cells audited; gains surviving all four checks: {int(res.survived.sum())} (strict twin rule), "
           f"{int(res.survived_sim.sum())} (twin rule per seed)")
     print(res[["dataset", "dr", "R", "gain_cstar", "gain_rff", "gain_kernels", "gain_twin", "gain_sweep",

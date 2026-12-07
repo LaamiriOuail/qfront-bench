@@ -4,6 +4,8 @@
 #   bash scripts/toubkal_launch.sh <results-folder> --trial    one timing task on a seed no study run uses (999)
 #   bash scripts/toubkal_launch.sh <results-folder>            the core at R = 2, 4, 8: create, download data, submit
 #   bash scripts/toubkal_launch.sh <results-folder> --all-R    afterwards: add R = 16 to the same tasks (exploratory)
+#   bash scripts/toubkal_launch.sh <results-folder> --fresh    replication: 12 datasets of the audited cells, 8 reductions,
+#                                                              fresh seeds 301-310, R = 2, 4, 8 (campaign "fresh")
 #
 # Safe to run again: finished target dimensions are never recomputed, and nothing is submitted while jobs of the
 # campaign are still queued. Account, partition and limits can be overridden by the variables below.
@@ -26,11 +28,16 @@ export PATH=$repo/.venv/bin:$PATH QFRONT_CAMPAIGNS=$OUT/campaigns QFRONT_DATA_HO
 case "$MODE" in
   core|--all-R) name=core; init=(--seeds 1-10 --primary-extra-seeds 11-20) ;;
   --trial)      name=trial; init=(--seeds 999 --datasets Bioresponse --dr pca) ;;
+  --fresh)      name=fresh   # the 12 datasets that hold the 41 audited cells (protocol deviation log, 2026-12-07)
+                init=(--seeds ${FRESH_SEEDS:-301-310} --datasets churn climate-model-simulation-crashes credit-g
+                      cylinder-bands kc1 kr-vs-kp ozone-level-8hr pc1 pc3 pc4 qsar-biodeg sick) ;;
   *) echo "unknown mode $MODE"; exit 1 ;;
 esac
 if [ "$MODE" = --all-R ]; then
   [ -d "$QFRONT_CAMPAIGNS/core" ] || { echo "no core campaign in $OUT yet"; exit 1; }
   STOP=null; MEM=${MEM:-8G}; TIME=${TIME:-35:50:00}
+elif [ "$MODE" = --fresh ]; then
+  STOP=8; MEM=${MEM:-3G}; TIME=${TIME:-06:00:00}
 elif [ "$MODE" = --trial ]; then
   STOP=${STOP:-8}; MEM=${MEM:-8G}; TIME=${TIME:-35:50:00}
 else

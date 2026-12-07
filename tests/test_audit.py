@@ -60,3 +60,11 @@ def test_twin_rule_is_reported_both_ways():
     u.loc[0, "twin"], u.loc[0, "closed_form"] = np.nan, True              # one seed selected a closed form
     r = audit.summarise(u)
     assert not r.survived.iloc[0] and bool(r.survived_sim.iloc[0])
+
+
+def test_replication_options_parse_and_keep_original_gain(tmp_path):
+    from qfront.campaign import _seeds
+    assert _seeds("301-303") == [301, 302, 303]
+    pc = pd.DataFrame({"dataset": ["a", "b"], "dr": ["pca", "nca"], "R": [2, 4], "mean_delta": [1.5, 0.2]})
+    cells = audit.cells_to_audit(pc)
+    assert cells.mean_delta.tolist() == [1.5] and cells.dataset.tolist() == ["a"]
