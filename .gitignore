@@ -13,3 +13,6 @@ tasks*.csv
 campaigns/
 .uv/
 hpc-results/
+paper/numbers.tex
+paper/tables/
+paper/figures/

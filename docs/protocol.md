@@ -1,6 +1,6 @@
 # C1 Protocol: Variance-Decomposition Benchmark of the Classical-to-Quantum Pipeline
 
-*Draft v0.16 · 2026-12-04 · Status: **design decisions confirmed by the supervisor on 2026-11-18 (§ 12); re-validated against the sources twice (§ 0.4, § 0.5); pilot rules pre-registered 2026-11-19 (§ 11); stage review added 2026-11-26 (§ 0.12; decision 7 on compute open); rented-cloud compute plan added 2026-11-30 (§ 0.13, § 10.1–10.2; proposed, not confirmed); implementation review and statistical rules added 2026-12-01 (§ 0.14; decisions D1–D9 proposed, not confirmed); NCA iteration cap raised 2026-12-02 (§ 0.15); statistical rules validated by simulation and adopted by the author 2026-12-02 (§ 0.16); confirmatory scope limited to R ∈ {2, 4, 8} and pilot and core moved to the author's VPS 2026-12-03 (§ 0.18); pending the pilot (§ 15.2)**. Freeze it as v1.0, and register it publicly if you choose to (§ 13), before the first full run. What changed is listed in § 0. v0.3 rests on a second, full-text reading of every paper that defines a mechanism in this protocol (§ 0.2).*
+*Draft v0.16 · 2026-12-04 · Status: **design decisions confirmed on 2026-11-18 (§ 12); re-validated against the sources twice (§ 0.4, § 0.5); pilot rules pre-registered 2026-11-19 (§ 11); stage review added 2026-11-26 (§ 0.12; decision 7 on compute open); rented-cloud compute plan added 2026-11-30 (§ 0.13, § 10.1–10.2; proposed, not confirmed); implementation review and statistical rules added 2026-12-01 (§ 0.14; decisions D1–D9 proposed, not confirmed); NCA iteration cap raised 2026-12-02 (§ 0.15); statistical rules validated by simulation and adopted by the author 2026-12-02 (§ 0.16); confirmatory scope limited to R ∈ {2, 4, 8} and pilot and core moved to the author's VPS 2026-12-03 (§ 0.18); pending the pilot (§ 15.2)**. Freeze it as v1.0, and register it publicly if you choose to (§ 13), before the first full run. What changed is listed in § 0. v0.3 rests on a second, full-text reading of every paper that defines a mechanism in this protocol (§ 0.2).*
 
 This protocol turns contribution **C1** (`reports/Literature review and gap analysis.md` § 7) into an experiment that can be run and checked. It replaces the staged design in `references/REVIEW_MATRIX.md` § B.1 *for the purpose of the variance decomposition*. The staged design survives only as a separate configuration search (§ 4.5). The protocol also has to work if the quantum stage loses, because that is the outcome the literature predicts (Schnabel & Roth 2025, LR133; Bowles et al. 2024, LR130; Kölle et al. 2023, LR141).
 
@@ -9,7 +9,7 @@ Rules for this document:
 * Every design choice cites the paper it comes from (manifest id given).
 * A choice that is a protocol decision rather than a literature result is marked **[decision]**.
 * Values marked **[pilot]** are placeholders, fixed only after the pilot (§ 11).
-* Design decisions are collected in § 12 and need the supervisor's confirmation at G1.
+* Design decisions are collected in § 12 (confirmed at G1, 2026-11-18).
 
 ---
 
@@ -96,10 +96,10 @@ Also confirmed in this pass: NCA learns a non-square d × D projection, so it gi
 * **Autoencoder settings fixed** from Kölle et al. (LR141), Odagiu et al. (LR150) and Shinde & Nurminen (LR146): § 4.4.1 and `experiments/c1/config/dr_arms.yaml`.
 * **Hidden-manifold generator fixed**: Bowles et al.'s own function, vendored unchanged with its Apache-2.0 notice; their seed 3; two declared departures (D = 256, n = 5 000). Generated locally once as a check: both sets have exactly 2 500 / 2 500 classes and are byte-identical on a rerun (§ 5; `experiments/c1/config/hidden_manifold.yaml`).
 
-### 0.7 From v0.7 to v0.8 (supervisor decisions, 2026-11-18)
+### 0.7 From v0.7 to v0.8 (design decisions, 2026-11-18)
 
-* The supervisor confirmed all six design decisions in § 12: δ = 1 point; E2 and E2′ both in the core; the 26 datasets; adaptive seeds 10 / 20 / 30; N_train = 1 000; ≈ 27 000 core-hours on Toubkal.
-* The supervisor's first choice of N_train = 2 000 conflicted with the 27 000 core-hour allocation (≈ 66 000 would be needed) and would have left 15 of 26 datasets below 2 000 training rows. Shown this, the supervisor chose N_train = 1 000.
+* All six design decisions in § 12 were confirmed: δ = 1 point; E2 and E2′ both in the core; the 26 datasets; adaptive seeds 10 / 20 / 30; N_train = 1 000; ≈ 27 000 core-hours on Toubkal.
+* The first choice of N_train = 2 000 conflicted with the 27 000 core-hour allocation (≈ 66 000 would be needed) and would have left 15 of 26 datasets below 2 000 training rows. Shown this, N_train = 1 000 was chosen.
 
 ### 0.8 From v0.8 to v0.9 (Phase II, noisy simulation, 2026-11-18)
 
@@ -109,7 +109,7 @@ Also confirmed in this pass: NCA learns a non-square d × D projection, so it gi
 
 ### 0.9 From v0.9 to v0.10: code review amendments (2026-11-19, before any data)
 
-* **Duplicates:** group-aware split instead of deletion (§ 3, rule 2), confirmed by the supervisor.
+* **Duplicates:** group-aware split instead of deletion (§ 3, rule 2), confirmed.
 * **RBF bandwidth grid:** γ ∈ 10^[−4, 2], matched to the quantum bandwidth s ∈ 10^[−2, 1] through γ ≈ s² (for E1 at small s, ∏ cos²(s·Δᵢ) ≈ exp(−s²‖Δ‖²)), as § 4.4 requires grids of the same size.
 
 ### 0.10 v0.10: pilot rules (2026-11-19, before any pilot result)
@@ -124,7 +124,7 @@ Also confirmed in this pass: NCA learns a non-square d × D projection, so it gi
 
 ### 0.12 From v0.10 to v0.11: review of methods and metrics by stage (2026-11-26, before any pilot result)
 
-The review is in `13_stage_methods_metrics_review.md`. It surveyed, for each pipeline stage, the alternative methods used in the library and in recent work, the metrics that judge each stage on its own, and the shared metrics that compare whole pipelines. Additions chosen by the supervisor:
+The review is in `13_stage_methods_metrics_review.md`. It surveyed, for each pipeline stage, the alternative methods used in the library and in recent work, the metrics that judge each stage on its own, and the shared metrics that compare whole pipelines. Additions chosen:
 
 * **Two DR arms** (§ 4.1), making 8:
   * **random projection**, the null reduction (Halko et al. 2011, LR017);
@@ -146,7 +146,7 @@ The review is in `13_stage_methods_metrics_review.md`. It surveyed, for each pip
   * **Cells:** 8 × 4 × 6 × 2 = 384 quantum and 96 classical cells per (dataset, seed).
   * **Tasks:** 2 480 array tasks.
   * **Power:** H3 power is unchanged (0.94 at σ_dataset = 1 point, 0.44 at 2 points; `qfront.power`, 32 DR × R cells).
-  * **Compute:** the dominant 16-qubit cost rises by about 2.7×. This conflicts with the 27 000 core-hours confirmed in decision 6, and is put to the supervisor as **decision 7** (§ 10, § 12).
+  * **Compute:** the dominant 16-qubit cost rises by about 2.7×. This conflicts with the 27 000 core-hours confirmed in decision 6, and became **decision 7** (§ 10, § 12).
 * **Library:** LR154–LR157 were added for these methods (`QUALITY_AUDIT.md` § 16). LR158 (*Matched but Not Better*, preprint) was added after a G0 recheck, and the closest-work table (§ 2) gained a row. LR124 (Lee & Verleysen 2009) was corrected and read for the co-ranking formulas (§ 6).
 
 ---
@@ -154,7 +154,7 @@ The review is in `13_stage_methods_metrics_review.md`. It surveyed, for each pip
 
 ### 0.13 From v0.11 to v0.11.1: compute and saved artefacts (2026-11-30, before any pilot result)
 
-The design is unchanged. Proposed, for the supervisor:
+The design is unchanged. Proposed:
 
 * **Rented GPU as a way to run the v0.11 core** (§ 10.1; decision 7, option d). The kernel work is counted, and priced with dated quotes.
 * **Tier W is a smoke test only** (§ 10.2). The 2026-11-26 text presented it as a descriptive tier of the study. With 5 datasets the H3 test has power 0.09 at 10 seeds, so it was the wrong cut. The W-against-core comparison (former § 7.6 item 5) is removed.
@@ -184,13 +184,13 @@ Also corrected: the pilot used seeds 1–3, which are core seeds (now 101–108)
 
 NCA ran at scikit-learn's default of 50 iterations. NCA and FastICA were each fitted once with a high cap on the training subsample only, so no validation or test row informed the choice (240 fits on credit-card and the two hidden-manifold sets, seeds 201–210, R ∈ {2, 4, 8, 16}; 24 on Bioresponse, seeds 101–103; `15_dr_convergence.csv`).
 
-* **NCA:** 51 of the 120 fits on the three sets needed more than 50 iterations, 6 more than 100 and none more than 125; on Bioresponse the largest need was 85. **`max_iter = 500`** (§ 4.4). **[decision]**, taken by the author; not reviewed by the supervisor.
+* **NCA:** 51 of the 120 fits on the three sets needed more than 50 iterations, 6 more than 100 and none more than 125; on Bioresponse the largest need was 85. **`max_iter = 500`** (§ 4.4). **[decision]**, taken by the author; not yet independently reviewed.
 * **FastICA:** unchanged at 1 000. 14 of 120 fits did not converge even at 10 000, all with R above the intrinsic dimension of a hidden-manifold set. They stay in the design and are flagged (`dr_converged`).
 * **Order of events:** the preliminary study (R ∈ {2, 4, 8}, seeds 201–210, three core datasets) had been run and seen. Its NCA tasks are rerun with the new cap. Hypotheses, margin and thresholds are unchanged.
 
 ### 0.16 From v0.13 to v0.14: statistical validation of D1–D9 (2026-12-02, before any pilot or core data)
 
-The rules were tested by simulation against acceptance criteria written down first, and checked against 28 methodological works (`16_statistical_validation.md`, `references/STATS/`, `qfront-bench/analysis/validation_results/`). The statuses below are the **author's**; the supervisor has not reviewed them.
+The rules were tested by simulation against acceptance criteria written down first, and checked against 28 methodological works (`16_statistical_validation.md`, `references/STATS/`, `qfront-bench/analysis/validation_results/`). The statuses below are the **author's**; they have not been independently reviewed.
 
 | Rule | Status | What changed or what is known |
 |---|---|---|
@@ -219,7 +219,7 @@ The pre-registered grid of 8 variants was run on 2026-12-02 and **did not pass**
 
 ### 0.18 From v0.14 to v0.15: confirmatory scope R ∈ {2, 4, 8} (2026-12-03, before any pilot or core data)
 
-Taken by the **author**; not reviewed by the supervisor. At this point the preliminary study (R ∈ {2, 4, 8}, seeds 201–210, three core datasets) and a two-trial timing test at R = 16 had been run and seen; no pilot or core result existed.
+Taken by the **author**; not yet independently reviewed. At this point the preliminary study (R ∈ {2, 4, 8}, seeds 201–210, three core datasets) and a two-trial timing test at R = 16 had been run and seen; no pilot or core result existed.
 
 * **Confirmatory scope [decision]:** H1, H3 and H4 are tested on **R ∈ {2, 4, 8}** (288 quantum and 72 classical cells per dataset and seed). Reason: compute. On the machine available (6 virtual CPUs, 11 GB), one full pilot task at R = 16 extrapolates to about 9 hours.
 * **R = 16 is a later extension of the same tasks, and exploratory.** H1, H3 and H4 are not tested confirmatorily a second time when it is added.
@@ -232,7 +232,7 @@ Taken by the **author**; not reviewed by the supervisor. At this point the preli
 
 ### 0.19 From v0.15 to v0.16: pilot values and where the core runs (2026-12-04, after the pilot, before any core result)
 
-Taken by the **author**; not reviewed by the supervisor. The pilot (§ 11; 48 tasks, seeds 101–108, no failed cells) had been run and seen; no core result existed. Report: `qfront-bench/analysis/pilot_v015/pilot_report.md`.
+Taken by the **author**; not yet independently reviewed. The pilot (§ 11; 48 tasks, seeds 101–108, no failed cells) had been run and seen; no core result existed. Report: `qfront-bench/analysis/pilot_v015/pilot_report.md`.
 
 * **Seeds (§ 7.1):** seed SD of Δ 0.49 point, 80 % upper bound 0.59: **n_core = 10**.
 * **Trials (§ 11 rule):** going from 20 to 40 trials gained more than δ/4 = 0.25 point for the projected kernel with E5 (0.44) and E6 (0.41): **T = 40 for every model**.
@@ -311,7 +311,7 @@ Rules (leakage control after Hashmi et al. 2026, LR122; other sources as stated)
 1. **Imputation, scaling and DR are fitted on training data only**, as one `sklearn.pipeline.Pipeline`.
    * Hassan et al. 2026 (LR147) measured what happens otherwise: fitting DR on all the data inflated accuracy by 4.6 (LDA) to 7.8 (NCA) points.
    * This is also why t-SNE is kept out of the core. It is non-parametric: it builds no map f(x) from the data space to the embedding. New points can only be placed by a nearest-neighbour heuristic (Kobak & Berens 2019, LR028, "Positioning new points"), which assumes every new point has close neighbours in the reference set. openTSNE's `transform` is used in S4 instead.
-2. **Duplicates never cross partitions** (after LR122). Rows with identical features form a group, and a whole group goes to one partition; no row is deleted, and groups whose copies disagree on the label stay in as label noise. The number of duplicate rows and of conflicting-label groups is recorded with every result. **[decision, confirmed by the supervisor 2026-11-19]**: deleting duplicates would have removed 7–48 % of the rows of 10 of the 22 OpenML-CC18 tasks (PhishingWebsites 48 %, kc1 44 %, kc2 29 %).
+2. **Duplicates never cross partitions** (after LR122). Rows with identical features form a group, and a whole group goes to one partition; no row is deleted, and groups whose copies disagree on the label stay in as label noise. The number of duplicate rows and of conflicting-label groups is recorded with every result. **[decision, confirmed 2026-11-19]**: deleting duplicates would have removed 7–48 % of the rows of 10 of the 22 OpenML-CC18 tasks (PhishingWebsites 48 %, kc1 44 %, kc2 29 %).
 3. **Scaling is fixed in two places.** Before DR: numeric features are standardised; one-hot columns are left as 0/1. After DR: min-max to [−1, 1] fitted on the training subsample, so that angle encodings see a bounded range, as in LR130 ([−π/2, π/2]) and LR133 (tuned range width); validation and test values outside [−1, 1] are kept, not clipped, and their share is logged. **No PCA pre-reduction** precedes any DR arm: Huang et al. 2022 (LR009) found UMAP not robust to the number of PCs used as pre-processing.
    * **Why:** standardisation before PCA is the usual choice in the closest QML benchmarks (LR120, LR122). Gillani et al. 2026 (LR148, § 4.2) showed the problem with mixed data: standard-scaling sparse one-hot columns let them dominate, so 8 principal components kept only ~27 % of variance on NSL-KDD against 84.1 % with min-max scaling. Leaving one-hot columns unscaled avoids that while keeping numeric features standardised. Both alternatives, standardise-all and min-max-all, are sensitivity analyses in S1 (§ 4.5). **[decision]**
 4. **One validation split, not inner k-fold CV.** **[decision]**
@@ -652,7 +652,7 @@ Stage-local metrics never select a winner. DR metric classes do not match how me
   * Repeat on logit(balanced accuracy), because the outcome is bounded.
   * Repeat with a functional-ANOVA split of the cell-mean table (Hutter et al. 2014, the method Schnabel & Roth 2025, LR133, used through Optuna for QKM hyperparameter importance). For a balanced design it should agree with ANOVA, and any disagreement is reported.
   * Repeat restricted to the simulated encodings (E2′, E5 and E6), to show how much of the "encoding" share is classical kernel choice (§ 4.3).
-  * **Repeat without random projection (v0.11.1).** A deliberately uninformed arm adds between-arm variance and so raises ω²(DR). H1 is called robust only if the decision is the same with and without it. The primary H1 model is the 8-arm one until the supervisor decides otherwise **[decision, open]**.
+  * **Repeat without random projection (v0.11.1).** A deliberately uninformed arm adds between-arm variance and so raises ω²(DR). H1 is called robust only if the decision is the same with and without it. The primary H1 model is the 8-arm one until a later decision changes it **[decision, open]**.
   * Repeat on the six v0.10 DR arms only, so that the H1 result can be compared with a design without the null and selection arms.
 * **Decision (v0.12, D2).** H1 is supported if the one-sided jackknife p-value for ω²(DR) − ω²(Enc) ≤ 0, Holm-adjusted (§ 7.5), is at most 0.05. The interaction shares (DR × Enc, R × Enc) are reported whatever the outcome.
 
@@ -822,7 +822,7 @@ These are protocol decisions; versions are pinned in a lock file at v1.0.
 * **Estimate:** the 16-qubit term rises from ≈ 3 400 to ≈ 9 100 core-hours at 310 pairs. Applying § 10's margin and seed scaling gives **≈ 60 000–72 000 core-hours at n_core = 20**, against the 27 000 requested.
   * The lower end scales only the 16-qubit share (about two-thirds of the v0.10 estimate) by 2.7 and the rest by 8/6.
   * The upper end scales everything by 2.7.
-* **Options for the supervisor:**
+* **Options:**
   * (a) request a top-up to cover the v0.11 core;
   * (b) move E6 and the two new arms into a balanced secondary block, S8: the full v0.11 crossing on the 5 primary datasets and the 10 core seeds, analysed with § 7.6, while the core keeps v0.10's factors;
   * (c) keep the v0.11 core and reduce N_train or the seed count, which decision 5 and the § 7.1 power rule argue against.
@@ -908,9 +908,9 @@ Run **on the author's VPS** (v0.15, § 0.18; before that, planned on Toubkal), o
 
 ---
 
-## 12. Design decisions (confirmed by the supervisor, 2026-11-18)
+## 12. Design decisions (confirmed 2026-11-18)
 
-Each decision below was put to the supervisor with its options and the recommended choice. All six were confirmed; for N_train the supervisor first chose 2 000, and then, after being shown that 2 000 conflicts with the chosen allocation, chose 1 000 (see the note under the table).
+Each decision below was put forward with its options and the recommended choice. All six were confirmed; for N_train, 2 000 was first chosen, and then, after it was shown that 2 000 conflicts with the chosen allocation, 1 000 was chosen (see the note under the table).
 
 | # | Decision | Chosen | Alternatives considered and why not |
 |---|---|---|---|
@@ -921,15 +921,15 @@ Each decision below was put to the supervisor with its options and the recommend
 | 5 | Training size | **N_train = 1 000** (or fewer when a dataset is smaller); 250 / 500 as a learning curve on the primary datasets | 2 000: each 16-qubit build costs ≈ 2.4× more (≈ 66 000 core-hours at 20 seeds), only 11 of 26 datasets reach 2 000 training rows (17 of 26 reach 1 000), and it lies outside LR122's tested range. 500: weakens the autoencoder arm (LR150 § 3) |
 | 6 | Compute | **Toubkal HPC, ≈ 27 000 CPU core-hours requested** (the expected 20-seed case, for the v0.10 scope; the v0.11 scope is decision 7); 1 860 independent array tasks, 16 GB each (§ 10); top-up of ≈ 13 000 if the pilot selects 30 seeds | ≈ 40 000 up front: covers the worst case but may leave hours unused. ≈ 15 000: only the 10-seed case. GPU: not assumed; can be added if a GPU partition is allocated |
 
-**N_train conflict, resolved 2026-11-18.** N_train = 2 000 and a 27 000 core-hour allocation could not both hold. The supervisor kept the allocation and N_train = 1 000.
+**N_train conflict, resolved 2026-11-18.** N_train = 2 000 and a 27 000 core-hour allocation could not both hold. The allocation and N_train = 1 000 were kept.
 
 **Decision 7 (open, 2026-11-26): compute for the v0.11 scope.** Adding random projection, feature selection and E6 (§ 0.12) raises the estimate to ≈ 60 000–72 000 core-hours at n_core = 20 (§ 10). The options are (a) a top-up, (b) a secondary block S8 on the 5 primary datasets, or (c) cutting N_train or seeds. It is decided after the pilot measures E6.
 
-**Decision 7, option (d) (2026-11-30, proposed): rented GPU** for the simulated encodings, with a CPU server or an own machine for the rest, under the go / no-go of § 10.1. It keeps the v0.11 design whole. It needs a budget (proposed ceiling: $1 000 for core, pilot and Phase II together) and the supervisor's confirmation.
+**Decision 7, option (d) (2026-11-30, proposed): rented GPU** for the simulated encodings, with a CPU server or an own machine for the rest, under the go / no-go of § 10.1. It keeps the v0.11 design whole. It needs a budget (proposed ceiling: $1 000 for core, pilot and Phase II together) and confirmation.
 
 **Decision 28 (2026-11-26) withdrawn 2026-11-30:** tier W is a smoke test, not a tier of the study (§ 0.13).
 
-**Decisions D1–D9 (2026-12-01 proposed; 2026-12-02 validated and adopted by the author, § 0.16):** the statistical and tuning rules of § 0.14, with the changes of § 0.16. The supervisor has not reviewed them.
+**Decisions D1–D9 (2026-12-01 proposed; 2026-12-02 validated and adopted by the author, § 0.16):** the statistical and tuning rules of § 0.14, with the changes of § 0.16. They have not been independently reviewed.
 
 **Decision of 2026-12-03 (author, § 0.18):** confirmatory scope R ∈ {2, 4, 8}, pilot and core on the VPS.
 
@@ -940,7 +940,7 @@ Each decision below was put to the supervisor with its options and the recommend
 | Gate | Content | Status |
 |---|---|---|
 | **G0 Novelty** | recency search (V4) and the closest competitors in the library, read in full | **done 2026-11-17**; rechecked 2026-11-26 (LR158, narrowing in method only) on arXiv + OpenAlex + Semantic Scholar: 0 closing, 0 new narrowing hits (`REVIEW_MATRIX.md` § B.0.5). LR146–LR150 added. Optional: Scopus/WoS rerun before submission |
-| **G1 Protocol agreed** | the decisions in § 12 | **done 2026-11-18**: all six confirmed by the supervisor; Toubkal grant (≈ 27 000 core-hours requested) and C5 hardware access open |
+| **G1 Protocol agreed** | the decisions in § 12 | **done 2026-11-18**: all six confirmed; Toubkal grant (≈ 27 000 core-hours requested) and C5 hardware access open |
 | **G2 Pilot** | § 11 | open |
 | **G3 Freeze v1.0** | fill every **[pilot]** and **[G1]** value; optional public preregistration (e.g. OSF) | open |
 | **G4 Core run** | § 4.1 at R ∈ {2, 4, 8} on 26 datasets (v0.15, § 0.18): 2 480 tasks at n_core = 10, on the VPS | — |
@@ -1013,15 +1013,15 @@ Any change after v1.0 is logged here with its date, the reason, and whether it h
 | Replication of LR051: unstated settings run as a pre-registered 8-variant grid, pass rule fixed | **done 2026-11-19** (§ 11, § 0.10) |
 | Pilot decision rules (seed count, grid edges, time and memory limits, extrapolation of the slice) | **done 2026-11-19** (§ 11) |
 | Compute accounting per pipeline stage | **done 2026-11-19** (§ 6) |
-| Design decisions (δ, encodings, datasets, seeds, N_train, compute) | **confirmed by the supervisor 2026-11-18** (§ 12) |
+| Design decisions (δ, encodings, datasets, seeds, N_train, compute) | **confirmed 2026-11-18** (§ 12) |
 | Toubkal allocation (≈ 27 000 core-hours requested) | **open** (grant pending) |
 | Pilot values on Toubkal (T, s grid, timings, SDs for the power script) | **open (G2, § 11)** |
 | Stage review: alternative methods and metric classes per stage | **done 2026-11-26** (`13_stage_methods_metrics_review.md`; § 0.12) |
 | v0.11 additions (random projection, feature selection, E6, class-S/E metrics, § 7.6 analyses, budget rule) | **implemented** 2026-11-30 and 2026-12-01 |
 | Implementation review: code against protocol, analysis code, calibration of the tests | **done 2026-12-01** (`14_implementation_review.md`) |
-| Decisions D1–D9 (§ 0.14) | **open**: supervisor to confirm |
+| Decisions D1–D9 (§ 0.14) | **open**: confirmation pending |
 | UMAP arm, credit-card loader, GPU backend executed | **open** (pilot) |
-| Decision 7: compute for the v0.11 scope (§ 10) | **open**: supervisor to choose (a), (b) or (c) after the pilot timings |
+| Decision 7: compute for the v0.11 scope (§ 10) | **open**: choice among (a), (b) and (c) pending the pilot timings |
 | Add Demšar 2006, Benavoli et al. 2017, Dodge et al. 2019 and 2021 to the library | **done 2026-11-26** (LR154–LR157) |
 | Read Lee & Verleysen 2009 (LR124) for the co-ranking formulas | **done 2026-11-26** (Secs. 2–4; authors and DOI corrected in the library, `QUALITY_AUDIT.md` § 17) |
 | G0 recheck after the stage review: arXiv 2611.05442 read in full | **done 2026-11-26**: narrowing in method, not closing (LR158; § 2; `REVIEW_MATRIX.md` § B.0.5) |

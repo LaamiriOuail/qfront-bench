@@ -2,3 +2,6 @@ This repository includes src/qfront/data/qml_benchmarks_hidden_manifold.py, an u
 src/qml_benchmarks/data/hidden_manifold.py from https://github.com/XanaduAI/qml-benchmarks (commit f06e20c,
 2024-02-22), Copyright 2024 Xanadu Quantum Technologies Inc., licensed under the Apache License, Version 2.0
 (http://www.apache.org/licenses/LICENSE-2.0). Its licence header is preserved in the file.
+
+qfront-bench: Copyright 2026 Ouail Laamiri, Mohamed Ahnouch, Lotfi Elaachak and Abderrahim Ghadi, licensed under the
+Apache License, Version 2.0 (see LICENSE).

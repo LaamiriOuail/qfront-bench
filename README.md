@@ -10,7 +10,7 @@ quantum states. Published studies vary one or two of these stages at a time and 
 on the same reduced features, so it is not known which stage drives performance, or whether the quantum stage adds
 anything once the front end is strong. This repository implements the benchmark that answers those questions.
 
-> Status: protocol v0.16 (pilot done; the core is set up for the Toubkal HPC). Confirmatory scope R ∈ {2, 4, 8}; R = 16 is a later, exploratory extension (§ 0.18). Rules D1–D9 are validated by simulation and adopted by the author. The design is confirmed; the statistical rules D1–D9 added on 2026-12-01 were validated by simulation on 2026-12-02 and adopted by the author (not reviewed by the supervisor). The
+> Status: protocol v0.16 (pilot done; the core is set up for the Toubkal HPC). Confirmatory scope R ∈ {2, 4, 8}; R = 16 is a later, exploratory extension (§ 0.18). Rules D1–D9 are validated by simulation and adopted by the author. The design is confirmed; the statistical rules D1–D9 added on 2026-12-01 were validated by simulation on 2026-12-02 and adopted by the author (not yet independently reviewed). The
 > Phase I core and its analysis are implemented and tested; the pilot is next. No results yet.
 
 ## Research questions and hypotheses
@@ -289,7 +289,6 @@ the protocol in `docs/`.
 
 - [x] Phase I core: layers L0–L7, tests
 - [x] Analysis: variance decomposition (H1), margin test (H3), DR × R (H4), stage and findings reports
-- [ ] Supervisor: decision 7 (D1–D9: adopted by the author 2026-12-02, not reviewed)
 - [ ] Pilot: replication of [5], timings, seed spread; first runs of the UMAP arm, the credit-card loader and the GPU
 - [ ] Extra seeds on primary datasets; learning curve; R ∈ {32, 64} block; secondary blocks
 - [ ] Attribution audit for any apparent quantum gain
@@ -327,11 +326,34 @@ Ids as used in the code and configs.
 | LR153 | [24] Goldt, Mézard, Krzakala & Zdeborová (2020). Modeling the influence of data structure on learning in neural networks: the hidden manifold model. *Phys. Rev. X* 10, 041044. [doi](https://doi.org/10.1103/PhysRevX.10.041044) |
 | LR152 | [25] Kornblith, Norouzi, Lee & Hinton (2019). Similarity of neural network representations revisited. *ICML 2019*, PMLR 97:3519–3529. [link](https://proceedings.mlr.press/v97/kornblith19a.html) |
 
+## Reproducing the paper
+
+The results of the paper "Before the qubits: benchmarking dimensionality reduction and data encoding for quantum kernels"
+were produced as follows (the archive DOIs are in the paper's Data availability section).
+
+| Step | Command | Commit |
+|---|---|---|
+| Environment on Toubkal | `bash scripts/toubkal_setup.sh` | `98e64fd` |
+| Core campaign, R = 2, 4, 8 and then R = 16 (2 480 tasks: 26 datasets x 10 seeds x 8 reductions, plus 10 extra seeds on 5 datasets) | `bash scripts/toubkal_launch.sh $RESULTS` then `--all-R` | `98e64fd` |
+| Re-run of 18 FastICA tasks (Fashion-MNIST) after the constant-column fix | `qfront-campaign retry core`, then the launch again | `3a280f4` |
+| Confirmatory analysis | `qfront-analyse <campaign> --R 2 4 8 --n-core 10 --accept-commits 98e64fd 3a280f4` | `120539b` |
+| Exploratory R = 16 analysis | the same with `--R 16 --out <campaign>/analysis_R16` | `120539b` |
+| Attribution audit | `qfront-audit <campaign> --analysis <campaign>/analysis`; corrected from `37bd06e` | `37bd06e` |
+| Numbers, tables and figures | `python paper/make_numbers.py <campaign> <campaign>/analysis --pilot-seed-sd 0.49 0.59` | this release |
+
+The per-cell results are archived as one folder (see the archive's own README) that unpacks into a campaign folder; the
+analysis and the numbers can be regenerated from it without Slurm. "Pre-registered" in `docs/protocol.md` means fixed in
+that document before the data were produced; the protocol was not deposited in a public registry.
+Deviations after the core results (the FastICA fix, the accepted commits, the audit settings and its correction) are
+listed in section 14 of the protocol.
+
 ## Citation
 
-If you use this code, please cite the protocol paper (citation to be added on publication).
+See `CITATION.cff`. If you use this code, please cite the repository release and the paper.
 
 ## Licence
 
-The licence for this code is to be decided before publication. `src/qfront/data/qml_benchmarks_hidden_manifold.py`
-is an unmodified copy of code from [11], under the Apache License 2.0; see `NOTICE`.
+Code and documentation: Apache License 2.0 (see `LICENSE`). `src/qfront/data/qml_benchmarks_hidden_manifold.py`
+is an unmodified copy of code from [11], also under the Apache License 2.0; see `NOTICE`. The results archive is
+released under CC BY 4.0. The datasets used are not redistributed: each keeps its own licence (UCI credit-card data,
+CC BY 4.0; Fashion-MNIST, MIT; the OpenML-CC18 tasks are downloaded from OpenML).

@@ -2,7 +2,7 @@
 
 No duplicate may sit in two partitions (after Hashmi et al. 2026, LR122). Rows with identical features form a group,
 and a whole group goes to one partition. Every row is kept, so the datasets stay as published (decision of
-2026-11-19, confirmed by the supervisor: deleting duplicates would have removed 7-48 % of the rows of 10 of the 22
+2026-11-19, confirmed: deleting duplicates would have removed 7-48 % of the rows of 10 of the 22
 OpenML-CC18 tasks). Groups whose copies disagree on the label stay in, as genuine label noise, and are counted.
 
 For each (dataset, seed): test and validation each take about min(frac * n, cap) rows, filled group by group within
