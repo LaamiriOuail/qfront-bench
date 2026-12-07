@@ -34,6 +34,7 @@ qfront-run-local = "qfront.campaign:run_local_main"
 qfront-campaign = "qfront.campaign:main"
 qfront-replicate = "qfront.replication:main"
 qfront-pilot-report = "qfront.pilot:main"
+qfront-audit = "qfront.analysis.audit:main"
 qfront-analyse = "qfront.analysis.run:main"
 
 [tool.setuptools.packages.find]
