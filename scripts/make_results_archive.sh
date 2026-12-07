@@ -46,8 +46,8 @@ primary datasets), target dimensions R = 2, 4, 8 (confirmatory) and 16 (explorat
 * `SHA256SUMS`: checksums of every file.
 
 Regenerate the analysis and the paper's numbers with the code archive (`qfront-analyse`, `qfront-audit`,
-`paper/make_numbers.py`). Two code versions produced the data (commits 98e64fd for 2 462 tasks and 3a280f4 for 18
-tasks); they differ only in the FastICA fallback.
+`paper/make_numbers.py`). Two code versions produced the data (commits 8527117 for 2 462 tasks and 1aa9011 for 18
+tasks; the data record their earlier hashes 98e64fd and 3a280f4, from before the history was rewritten); they differ only in the FastICA fallback.
 EOF
 ( cd "$DEST" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS )
 ( cd "$OUT" && zip -qr "$NAME.zip" "$NAME" )

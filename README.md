@@ -333,13 +333,15 @@ were produced as follows (the archive DOIs are in the paper's Data availability 
 
 | Step | Command | Commit |
 |---|---|---|
-| Environment on Toubkal | `bash scripts/toubkal_setup.sh` | `98e64fd` |
-| Core campaign, R = 2, 4, 8 and then R = 16 (2 480 tasks: 26 datasets x 10 seeds x 8 reductions, plus 10 extra seeds on 5 datasets) | `bash scripts/toubkal_launch.sh $RESULTS` then `--all-R` | `98e64fd` |
-| Re-run of 18 FastICA tasks (Fashion-MNIST) after the constant-column fix | `qfront-campaign retry core`, then the launch again | `3a280f4` |
-| Confirmatory analysis | `qfront-analyse <campaign> --R 2 4 8 --n-core 10 --accept-commits 98e64fd 3a280f4` | `120539b` |
-| Exploratory R = 16 analysis | the same with `--R 16 --out <campaign>/analysis_R16` | `120539b` |
-| Attribution audit | `qfront-audit <campaign> --analysis <campaign>/analysis`; corrected from `37bd06e` | `37bd06e` |
+| Environment on Toubkal | `bash scripts/toubkal_setup.sh` | `8527117` |
+| Core campaign, R = 2, 4, 8 and then R = 16 (2 480 tasks: 26 datasets x 10 seeds x 8 reductions, plus 10 extra seeds on 5 datasets) | `bash scripts/toubkal_launch.sh $RESULTS` then `--all-R` | `8527117` |
+| Re-run of 18 FastICA tasks (Fashion-MNIST) after the constant-column fix | `qfront-campaign retry core`, then the launch again | `1aa9011` |
+| Confirmatory analysis | `qfront-analyse <campaign> --R 2 4 8 --n-core 10 --accept-commits 98e64fd 3a280f4` | `9755e8e` |
+| Exploratory R = 16 analysis | the same with `--R 16 --out <campaign>/analysis_R16` | `9755e8e` |
+| Attribution audit | `qfront-audit <campaign> --analysis <campaign>/analysis`; corrected from `95de300` | `95de300` |
 | Numbers, tables and figures | `python paper/make_numbers.py <campaign> <campaign>/analysis --pilot-seed-sd 0.49 0.59` | this release |
+
+The data rows record the hashes the code had before the history was rewritten in December 2026 (`98e64fd` is now `8527117`, `3a280f4` is now `1aa9011`), which is why `--accept-commits` is given the recorded values.
 
 The per-cell results are archived as one folder (see the archive's own README) that unpacks into a campaign folder; the
 analysis and the numbers can be regenerated from it without Slurm. "Pre-registered" in `docs/protocol.md` means fixed in
