@@ -3,6 +3,7 @@ from a finished campaign: the results archive of the paper (Zenodo) unpacks into
 The outputs (numbers.tex, tables/, figures/) are written next to this file; they are not tracked.
 
 Original docstring:
+Every number, table and figure of the Experimental setup and Results sections, from a finished campaign.
 
     python make_numbers.py                                  no data: every number prints as a red [R: name]
     python make_numbers.py CAMPAIGN ANALYSIS [--pilot-seed-sd SD SD_UPPER]
@@ -43,9 +44,18 @@ EXTRA_DATASETS = [  # the four datasets outside OpenML-CC18 (protocol section 5)
     ("hidden-manifold-m12-D256", "generated", 5000, 256, "hidden manifold, $m = 12$"),
 ]
 FAMILY = {"jm1", "kc1", "kc2", "pc1", "pc3", "pc4"}
+# Okabe-Ito palette (colour-blind safe); one colour means one thing in every figure
+BLUE, SKY, ORANGE, VERMILION, GREEN, PURPLE, GREY, BLACK = ("#0072B2", "#56B4E9", "#E69F00", "#D55E00", "#009E73",
+                                                            "#CC79A7", "#8C8C8C", "#000000")
+DR_STYLE = {"nca": (BLUE, "o", "-"), "mutual_info": (SKY, "s", "--"), "pca": (ORANGE, "D", "-"),
+            "kernel_pca": (VERMILION, "^", "--"), "fastica": (PURPLE, "v", "-."), "umap": (GREEN, "P", "-"),
+            "autoencoder": (BLACK, "X", ":"), "random_projection": (GREY, "*", "--")}
 
 
 # ---------- formatting ----------
+WORDS = {0: "none", 1: "one", 2: "two", 3: "three", 4: "four", 5: "five"}
+
+
 def pts(x, d=2):
     return rf"\ensuremath{{{x:.{d}f}}}" if np.isfinite(x) else None
 
@@ -202,6 +212,18 @@ def compute(campaign: Path, analysis: Path, pilot_sd=None) -> tuple[dict, dict, 
         s_ = a_[a_.survived_sim].merge(pc[["dataset", "dr", "R", "ci_low", "p_bh"]], on=["dataset", "dr", "R"])
         n["auditsurvivorsets"] = " and ".join(tex(x) for x in sorted(s_.dataset.unique()))
         n["nsurvivorzero"] = str(int((s_.ci_low <= 0).sum()))
+        fa = HERE / "fresh_audit.csv"            # the same cells on seeds 301-310 (qfront-audit --cells --seeds)
+        if fa.exists():
+            f_ = pd.read_csv(fa)
+            rep = f_[f_.survived_sim & (f_.gain_cstar > 1)]
+            n["nfreshdatasets"] = str(f_.dataset.nunique())
+            n["nfreshorig"] = pts(f_.gain_original.mean())
+            n["nfreshmean"] = pts(f_.gain_cstar.mean())
+            n["nfreshabove"] = str(int((f_.gain_cstar > 1).sum()))
+            n["nfreshrepl"] = str(len(rep))
+            n["nfreshreplw"] = WORDS.get(len(rep), str(len(rep)))
+            n["nfreshreplname"] = "; ".join(f"{tex(r.dataset)}, {NAMES.get(r.dr, tex(r.dr))}, $R = {r.R}$" for r in rep.itertuples())
+            n["nfreshstrict"] = str(int((f_.survived & (f_.gain_cstar > 1)).sum()))
 
     # stage measurements
     link = pd.read_csv(analysis / "stage_to_outcome.csv")
@@ -323,6 +345,7 @@ def compute(campaign: Path, analysis: Path, pilot_sd=None) -> tuple[dict, dict, 
     n["nextraseeds"], n["nextrasets"] = str(extra_.seed.nunique()), str(extra_.dataset.nunique())
     # post hoc (2026-12-07): H1 without the supervised reductions, and also without random projection
     fx = cfg["factors"]
+    h1sets = [("all eight reductions", float(f.loc["H1"].estimate), float(f.loc["H1"].ci_low), float(f.loc["H1"].ci_high))]
     for key, drop in (("honenosup", ("nca", "mutual_info")), ("honenosuprp", ("nca", "mutual_info", "random_projection"))):
         drs = [x for x in fx["dr"] if x not in drop]
         Yx, keptx, _ = assemble.core_array(rows[rows.dr.isin(drs)], {**cfg, "factors": {**fx, "dr": drs}}, seeds)
@@ -330,6 +353,13 @@ def compute(campaign: Path, analysis: Path, pilot_sd=None) -> tuple[dict, dict, 
         r1x = hy.h1(hy.logit_scale(Ym), B=200)
         n.update({key: pts(r1x["estimate"], 3), f"{key}lo": pts(r1x["low"], 3), f"{key}hi": pts(r1x["high"], 3),
                   f"{key}p": pval(r1x["p"])})
+        h1sets.append(("without NCA and\nmutual information" if key == "honenosup" else "also without\nrandom projection",
+                       float(r1x["estimate"]), float(r1x["low"]), float(r1x["high"])))
+    Ymu, units = hy.merge_family(Y, kept)                     # descriptive Figure 4: reduction x R, means over units
+    byunit = Ymu.mean(axis=(1, 4, 5))                         # (unit, reduction, R)
+    rel = byunit - byunit.mean(axis=1, keepdims=True)         # difference from the mean reduction, per unit and R
+    i_nca = fx["dr"].index("nca")
+    n["ncalead2"], n["ncalead8"] = pts(100 * rel[:, i_nca, fx["R"].index(2)].mean(), 1), pts(100 * rel[:, i_nca, fx["R"].index(8)].mean(), 1)
 
     r16 = analysis.parent / "analysis_R16"
     if (r16 / "h3_sensitivities.csv").exists():                      # exploratory extension (protocol section 0.18)
@@ -338,7 +368,8 @@ def compute(campaign: Path, analysis: Path, pilot_sd=None) -> tuple[dict, dict, 
                  rsixteenptost=pval(e.p_tost), rsixteenlabel=tex(str(e.label).split(" (")[0]),
                  rsixteencells=f"{int(e.n_cells):,}".replace(",", r"\,"))
 
-    figs = {"gap": g.assign(unit=g.dataset.map(_family_label)), "omega": om, "h3": r3}
+    figs = {"gap": g.assign(unit=g.dataset.map(_family_label)), "omega": om, "h3": r3, "h1sets": h1sets,
+            "byunit": byunit, "dr": list(fx["dr"]), "R": list(fx["R"])}
     return {k: v for k, v in n.items() if v is not None}, out, {"figs": figs, "confirm": conf}
 
 
@@ -441,10 +472,10 @@ def write_figures(figs: dict | None, draft: bool):
         u = seed.groupby("unit").agg(["mean", "std", "count"]).sort_values("mean")
         half = stats.t.ppf(0.975, u["count"] - 1) * u["std"] / np.sqrt(u["count"])
         y = np.arange(len(u))
-        ax.errorbar(u["mean"], y, xerr=half, fmt="o", ms=3, color="k", lw=0.8)
+        ax.errorbar(u["mean"], y, xerr=half, fmt="o", ms=3.5, color=BLUE, ecolor=BLUE, lw=0.9)
         r3 = figs["h3"]
         ax.errorbar([r3["mean"]], [-1.5], xerr=[[r3["mean"] - r3["ci90_low"]], [r3["ci90_high"] - r3["mean"]]],
-                    fmt="D", ms=5, color="C3", lw=1.2)
+                    fmt="D", ms=5.5, color=VERMILION, ecolor=VERMILION, lw=1.4)
         ax.set_yticks(list(y) + [-1.5], [s.replace("-", "\u2011") for s in u.index] + ["pooled (90% CI)"])
     else:
         empty(ax)
@@ -455,8 +486,8 @@ def write_figures(figs: dict | None, draft: bool):
     fig.savefig(HERE / "figures" / "fig_gap.pdf")
     plt.close(fig)
 
-    # Fig. 2: omega squared
-    fig, ax = plt.subplots(figsize=(6.3, 3.0))
+    # Fig. 3: (a) omega squared by term, (b) the H1 difference for three sets of reductions
+    fig, (ax, ax2) = plt.subplots(1, 2, figsize=(6.3, 3.1), gridspec_kw={"width_ratios": [1.5, 1]})
     om = figs["omega"] if figs else None
     if om is not None:
         keep = ["DR", "R", "Enc", "QModel"] + list(om[om.index.str.contains(" x ")].omega2_within.nlargest(4).index)
@@ -465,15 +496,53 @@ def write_figures(figs: dict | None, draft: bool):
         err = None
         if {"two_stage_low", "two_stage_high"} <= set(o.columns):
             err = [o.omega2_within - o.two_stage_low, o.two_stage_high - o.omega2_within]
-        ax.bar(x, o.omega2_within.clip(lower=0), yerr=err, color=["C0"] * 4 + ["C7"] * (len(o) - 4), capsize=2, lw=0)
-        ax.set_xticks(x, [" \u00d7 ".join(NAMES.get(t, t) for t in k.split(" x ")) for k in o.index], rotation=25, ha="right")
+        ax.bar(x, o.omega2_within.clip(lower=0), yerr=err, color=[BLUE] * 4 + [SKY] * (len(o) - 4), ecolor="0.25", capsize=2, lw=0)
+        ax.set_xticks(x, [" \u00d7 ".join(NAMES.get(t, t) for t in k.split(" x ")) for k in o.index], rotation=35, ha="right")
+        sets = figs["h1sets"]
+        yy = np.arange(len(sets))[::-1]
+        for yv, (lab, est, lo, hi), mk, col in zip(yy, sets, ("o", "s", "D"), (BLUE, ORANGE, GREEN)):
+            ax2.errorbar([est], [yv], xerr=[[est - lo], [hi - est]], fmt=mk, color=col, ecolor=col, ms=4.5, lw=1.2, capsize=2)
+        ax2.axvline(0, color="0.5", lw=0.6)
+        ax2.set_yticks(yy, [t[0] for t in sets])
     else:
         empty(ax)
+        empty(ax2)
         ax.set_xticks([])
+        ax2.set_yticks([])
     ax.set_ylabel("\u03c9\u00b2 (within dataset and seed)")
+    ax.set_title("(a)", loc="left", fontsize=8)
+    ax2.set_xlabel("\u03c9\u00b2(reduction) \u2212 \u03c9\u00b2(encoding)")
+    ax2.set_title("(b)", loc="left", fontsize=8)
     mark(ax)
     fig.tight_layout()
     fig.savefig(HERE / "figures" / "fig_variance.pdf")
+    plt.close(fig)
+
+    # Fig. 4: accuracy of each reduction relative to the mean of the eight, at each target dimension (descriptive)
+    fig, ax = plt.subplots(figsize=(6.3, 3.3))
+    if figs:
+        from scipy import stats
+        by, drs, Rs = figs["byunit"], figs["dr"], figs["R"]
+        by = by - by.mean(axis=1, keepdims=True)                 # within each unit and R: difference from the mean reduction
+        m = by.mean(axis=0)
+        half = stats.t.ppf(0.975, by.shape[0] - 1) * by.std(axis=0, ddof=1) / np.sqrt(by.shape[0])
+        order = np.argsort(-m.mean(axis=1))
+        ax.axhline(0, color="0.7", lw=0.6)
+        for k, i in enumerate(order):
+            col, mk, ls = DR_STYLE[drs[i]]
+            xs = np.arange(len(Rs)) + (k - 3.5) * 0.03
+            ax.errorbar(xs, 100 * m[i], yerr=100 * half[i], marker=mk, ms=4.5, lw=1.3, ls=ls, color=col, ecolor=col,
+                        capsize=1.5, elinewidth=0.9, label=NAMES.get(drs[i], drs[i]).replace("the ", ""))
+        ax.set_xticks(np.arange(len(Rs)), [str(r) for r in Rs])
+        ax.legend(fontsize=6.5, frameon=False, loc="center left", bbox_to_anchor=(1.01, 0.5))
+    else:
+        empty(ax)
+        ax.set_xticks([])
+    ax.set_xlabel("target dimension $R$")
+    ax.set_ylabel("difference from the mean of the\neight reductions (points)")
+    mark(ax)
+    fig.tight_layout()
+    fig.savefig(HERE / "figures" / "fig_reduction.pdf")
     plt.close(fig)
 
 
