@@ -1,6 +1,7 @@
 # qfront-bench
 
 Code for the paper **"Before the qubits: benchmarking dimensionality reduction and data encoding for quantum kernels"**.
+Archived release: v1.0.0, [doi:10.5281/zenodo.24960449](https://doi.org/10.5281/zenodo.24960449).
 
 Quantum classifiers receive classical data through a *front end*: a dimensionality-reduction (DR) method compresses the
 features to a target dimension R, and an encoding maps them to quantum states. This benchmark varies all of these at
