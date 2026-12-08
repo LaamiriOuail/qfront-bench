@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qfront"
-version = "0.1.0"
+version = "1.0.0"
 description = "qfront: which classical front end for a quantum classifier? Variance-decomposition benchmark of DR x target dimension x encoding x quantum kernel (C1; Phase I noiseless, Phase II noisy)"
 requires-python = ">=3.10"
 dependencies = [
