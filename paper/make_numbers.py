@@ -537,7 +537,9 @@ def write_figures(figs: dict | None, draft: bool):
     plt.close(fig)
 
     # Fig. 3: (a) omega squared by term, (b) the H1 difference for three sets of reductions
-    fig, (ax, ax2) = plt.subplots(1, 2, figsize=(6.3, 3.1), gridspec_kw={"width_ratios": [1.5, 1]})
+    # sized for one journal column (90 mm): panels stacked, 7 pt text, horizontal labels
+    plt.rcParams["font.size"] = 7
+    fig, (ax, ax2) = plt.subplots(2, 1, figsize=(3.5, 4.4), gridspec_kw={"height_ratios": [1.7, 1]})
     om = figs["omega"] if figs else None
     if om is not None:
         keep = ["DR", "R", "Enc", "QModel"] + list(om[om.index.str.contains(" x ")].omega2_within.nlargest(4).index)
@@ -546,26 +548,30 @@ def write_figures(figs: dict | None, draft: bool):
         err = None
         if {"two_stage_low", "two_stage_high"} <= set(o.columns):
             err = [o.omega2_within - o.two_stage_low, o.two_stage_high - o.omega2_within]
-        ax.bar(x, o.omega2_within.clip(lower=0), yerr=err, color=[BLUE] * 4 + [SKY] * (len(o) - 4), ecolor="0.25", capsize=2, lw=0)
-        ax.set_xticks(x, [" \u00d7 ".join(NAMES.get(t, t) for t in k.split(" x ")) for k in o.index], rotation=35, ha="right")
+        x = x[::-1]                                  # horizontal bars: labels read without rotation (artwork check)
+        ax.barh(x, o.omega2_within.clip(lower=0), xerr=err, color=[BLUE] * 4 + [SKY] * (len(o) - 4), ecolor="0.25",
+                capsize=2, lw=0, height=0.7)
+        ax.set_yticks(x, [" \u00d7 ".join(NAMES.get(t, t) for t in k.split(" x ")) for k in o.index])
         sets = figs["h1sets"]
         yy = np.arange(len(sets))[::-1]
         for yv, (lab, est, lo, hi), mk, col in zip(yy, sets, ("o", "s", "D"), (BLUE, ORANGE, GREEN)):
             ax2.errorbar([est], [yv], xerr=[[est - lo], [hi - est]], fmt=mk, color=col, ecolor=col, ms=4.5, lw=1.2, capsize=2)
         ax2.axvline(0, color="0.5", lw=0.6)
         ax2.set_yticks(yy, [t[0] for t in sets])
+        ax2.set_ylim(-0.5, len(sets) - 0.5)
     else:
         empty(ax)
         empty(ax2)
         ax.set_xticks([])
         ax2.set_yticks([])
-    ax.set_ylabel("\u03c9\u00b2 (within dataset and seed)")
+    ax.set_xlabel("\u03c9\u00b2 (within dataset and seed)")
     ax.set_title("(a)", loc="left", fontsize=8)
-    ax2.set_xlabel("\u03c9\u00b2(reduction) \u2212 \u03c9\u00b2(encoding)")
+    ax2.set_xlabel("difference in \u03c9\u00b2 (reduction \u2212 encoding)")
     ax2.set_title("(b)", loc="left", fontsize=8)
     mark(ax)
     fig.tight_layout()
     fig.savefig(HERE / "figures" / "fig_variance.pdf")
+    plt.rcParams["font.size"] = 8
     plt.close(fig)
 
     # Fig. 4: accuracy of each reduction relative to the mean of the eight, at each target dimension (descriptive)
