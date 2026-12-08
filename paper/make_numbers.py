@@ -60,6 +60,17 @@ def pts(x, d=2):
     return rf"\ensuremath{{{x:.{d}f}}}" if np.isfinite(x) else None
 
 
+def prob(x):
+    """A probability that may round to 0 or 1, written as a bound."""
+    if not np.isfinite(x):
+        return None
+    if x < 0.0005:
+        return r"\ensuremath{< 0.001}"
+    if x > 0.9995:
+        return r"\ensuremath{> 0.999}"
+    return rf"\ensuremath{{{x:.3f}}}"
+
+
 def share(x):
     return rf"\ensuremath{{{100 * x:.1f}\%}}" if np.isfinite(x) else None
 
@@ -139,8 +150,7 @@ def compute(campaign: Path, analysis: Path, pilot_sd=None) -> tuple[dict, dict, 
                                                              ((means < -1).sum(), (means.abs() <= 1).sum(), (means > 1).sum()))
     if "H3-bayes" in f.index:
         cl, eq, qu = (float(x) for x in str(f.loc["H3-bayes"].result).split(" / "))
-        n.update(bayesclassical=rf"\ensuremath{{{cl:.3f}}}", bayesequivalent=rf"\ensuremath{{{eq:.3f}}}",
-                 bayesquantum=rf"\ensuremath{{{qu:.3f}}}")
+        n.update(bayesclassical=prob(cl), bayesequivalent=prob(eq), bayesquantum=prob(qu))
         top = ["classical", "equivalent", "gain"][int(np.argmax([cl, eq, qu]))]
         h3o = out.get("h3")
         out["bayes"] = ("neutral" if h3o in ("undetermined", "inconclusive")
@@ -378,6 +388,25 @@ def compute(campaign: Path, analysis: Path, pilot_sd=None) -> tuple[dict, dict, 
     e2e = (100 * (_pick("quantum") - _pick("classical"))).rename("delta").dropna().reset_index()
     te = hy.tost(hy.dataset_means(e2e, True))
     n.update(etoemean=pts(te["mean"]), etoelo=pts(te["ci90_low"]), etoehi=pts(te["ci90_high"]))
+    # matched-options control: the quantum side keeps 3 of its 12 options per cell (random, fixed seeds), so both
+    # sides choose among 72 configurations per dataset and seed; mean over 20 draws of the unit means
+    q_all, c_all = ok_[ok_.side == "quantum"], ok_[ok_.side == "classical"]
+    opts = q_all[["encoding", "model"]].drop_duplicates().reset_index(drop=True)
+    c_best = _pick("classical")
+    draws = []
+    for b in range(20):
+        rng_ = np.random.default_rng(1000 + b)
+        cells = q_all[selection.KEYS].drop_duplicates()
+        keep = cells.loc[cells.index.repeat(3)].reset_index(drop=True)
+        keep["k"] = np.concatenate([rng_.choice(len(opts), 3, replace=False) for _ in range(len(cells))])
+        keep = keep.join(opts, on="k").drop(columns="k")
+        qb = q_all.merge(keep, on=selection.KEYS + ["encoding", "model"])
+        top_ = qb[qb.val_ba >= qb.groupby(["dataset", "seed"]).val_ba.transform("max") - selection.TIE_TOL]
+        qpick = top_.groupby(["dataset", "seed"]).test_balanced_accuracy.mean()
+        d_ = (100 * (qpick - c_best)).rename("delta").dropna().reset_index()
+        draws.append(hy.dataset_means(d_, True))
+    tm = hy.tost(pd.concat(draws, axis=1).mean(axis=1))
+    n.update(matchmean=pts(tm["mean"]), matchlo=pts(tm["ci90_low"]), matchhi=pts(tm["ci90_high"]))
 
     r16 = analysis.parent / "analysis_R16"
     if (r16 / "h3_sensitivities.csv").exists():                      # exploratory extension (protocol section 0.18)
@@ -388,6 +417,9 @@ def compute(campaign: Path, analysis: Path, pilot_sd=None) -> tuple[dict, dict, 
 
     figs = {"gap": g.assign(unit=g.dataset.map(_family_label)), "omega": om, "h3": r3, "h1sets": h1sets,
             "byunit": byunit, "dr": list(fx["dr"]), "R": list(fx["R"])}
+    for k in ("nunitsabove", "nauditsurvived", "npercellsig", "gsmallgain"):    # counts in running text, as words
+        if n.get(k) is not None:
+            n[k + "w"] = WORDS.get(int(n[k]), n[k])
     return {k: v for k, v in n.items() if v is not None}, out, {"figs": figs, "confirm": conf}
 
 
