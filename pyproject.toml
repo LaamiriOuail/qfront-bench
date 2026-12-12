@@ -36,6 +36,7 @@ qfront-replicate = "qfront.replication:main"
 qfront-pilot-report = "qfront.pilot:main"
 qfront-audit = "qfront.analysis.audit:main"
 qfront-analyse = "qfront.analysis.run:main"
+qfront-reference = "qfront.reference:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
