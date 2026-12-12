@@ -122,10 +122,14 @@ def compute(campaign: Path, analysis: Path, pilot_sd=None) -> tuple[dict, dict, 
     if "identity_check_maxdev" in rows:
         mant, ex = f"{rows.identity_check_maxdev.max():.0e}".split("e")
         n["identitymaxdev"] = rf"\ensuremath{{{mant}\times 10^{{{int(ex)}}}}}"
-    steps = []
+    steps, steps16 = [], []
     for p in (campaign / "results").glob("*/telemetry/steps_*.parquet"):
         s = pd.read_parquet(p)
         steps.append(s[(s.step != "task") & (s.get("R").isna() | s.get("R").isin(CONFIRMATORY_R))])
+        steps16.append(s[(s.step != "task") & (s.get("R") == 16)])
+    if steps16:
+        c16 = pd.concat(steps16, ignore_index=True).cpu_s.sum() / 3600      # exploratory R = 16 (Table 2, cost row)
+        n["cpuhoursrsixteen"] = f"{c16:,.0f}".replace(",", r"\,")
     if steps:
         s = pd.concat(steps, ignore_index=True)
         n["cpuhourstotal"] = f"{s.cpu_s.sum() / 3600:,.0f}".replace(",", r"\,")
