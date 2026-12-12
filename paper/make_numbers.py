@@ -421,6 +421,25 @@ def compute(campaign: Path, analysis: Path, pilot_sd=None) -> tuple[dict, dict, 
 
     figs = {"gap": g.assign(unit=g.dataset.map(_family_label)), "omega": om, "h3": r3, "h1sets": h1sets,
             "byunit": byunit, "dr": list(fx["dr"]), "R": list(fx["R"])}
+    # Fig. 2(b): every estimate of the mean gap already reported, with its 90% interval (descriptive view, no new test)
+    sv = pd.read_csv(analysis / "h3_sensitivities.csv").set_index("variant")
+    est = [("primary (H3)", sv.loc["primary"], "confirmatory")]
+    for key, lab in (("software-defect datasets not merged", "software-defect sets not merged"),
+                     ("cells with classical validation BA >= 0.55", "classical model above chance"),
+                     ("N_train as a covariate (gap at 1 000 rows, datasets not merged)", "adjusted for training size"),
+                     ("Delta_sim (simulated encodings only)", "simulated encodings only")):
+        if key in sv.index:
+            est.append((lab, sv.loc[key], "sensitivity"))
+    est = [(lab, float(r["mean"]), float(r.ci90_low), float(r.ci90_high), grp) for lab, r, grp in est]
+    est += [("pipeline chosen end to end", te["mean"], te["ci90_low"], te["ci90_high"], "secondary"),
+            ("end to end, equal options", tm["mean"], tm["ci90_low"], tm["ci90_high"], "secondary")]
+    if (r16 / "h3_sensitivities.csv").exists():
+        est.append(("$R = 16$ (exploratory)", float(e["mean"]), float(e.ci90_low), float(e.ci90_high), "exploratory"))
+    figs["estimates"] = est
+    rk = analysis / "rankings.csv"
+    if rk.exists():
+        rk = pd.read_csv(rk)
+        figs["dr_rank"] = rk[(rk.factor == "dr") & (rk.R.astype(str) == "all")].set_index("level").mean_rank
     for k in ("nunitsabove", "nauditsurvived", "npercellsig", "gsmallgain"):    # counts in running text, as words
         if n.get(k) is not None:
             n[k + "w"] = WORDS.get(int(n[k]), n[k])
@@ -515,7 +534,7 @@ def write_figures(figs: dict | None, draft: bool):
                                color="red", alpha=0.35, fontsize=20, rotation=20)) if draft else (lambda ax: None)
     empty = lambda ax: ax.text(0.5, 0.5, "awaiting the confirmatory run", transform=ax.transAxes, ha="center", color="grey")
 
-    # Fig. 1: gap per unit
+    # Supplementary Fig. S1: gap per unit (was the main-text forest plot)
     fig, ax = plt.subplots(figsize=(6.3, 4.2))
     ax.axvspan(-1, 1, color="0.9", zorder=0)
     ax.axvline(0, color="0.5", lw=0.6)
@@ -537,40 +556,87 @@ def write_figures(figs: dict | None, draft: bool):
     ax.set_xlabel("Gap Q \u2212 C* (points of test balanced accuracy)")
     mark(ax)
     fig.tight_layout()
-    fig.savefig(HERE / "figures" / "fig_gap.pdf")
+    fig.savefig(HERE / "figures" / "fig_gap_units.pdf")
     plt.close(fig)
 
-    # Fig. 3: (a) omega squared by term, (b) the H1 difference for three sets of reductions
-    # sized for one journal column (90 mm): panels stacked, 7 pt text, horizontal labels
+    # Fig. 2 (headline): (a) matched accuracies per cell, (b) every estimate of the mean gap against the margin.
+    # Message: accuracy varies along the diagonal (reduction, dataset); the quantum stage moves it little off it.
+    fig, (ax, ax2) = plt.subplots(1, 2, figsize=(7.2, 3.3), gridspec_kw={"width_ratios": [1, 1.25]})
+    if figs and "estimates" in figs:
+        g = figs["gap"]
+        sup = g.dr.isin(["nca", "mutual_info"])
+        lo_, hi_ = 0.3, 1.0
+        ax.fill_between([lo_, hi_], [lo_ - 0.01, hi_ - 0.01], [lo_ + 0.01, hi_ + 0.01], color="0.85", lw=0, zorder=0)
+        ax.plot([lo_, hi_], [lo_, hi_], color="0.3", lw=0.7, zorder=1)
+        ax.scatter(g.c[~sup], g.q[~sup], s=2, color="0.55", alpha=0.35, lw=0, zorder=2,
+                   label="unsupervised reductions")
+        ax.scatter(g.c[sup], g.q[sup], s=2, color=BLUE, alpha=0.45, lw=0, zorder=3, label="NCA and mutual information")
+        ax.set_xlim(lo_, hi_); ax.set_ylim(lo_, hi_); ax.set_aspect("equal")
+        ax.set_xlabel("classical $C^*$ (test balanced accuracy)")
+        ax.set_ylabel("quantum $Q$ (test balanced accuracy)")
+        ax.annotate("along the diagonal:\nreduction and dataset", xy=(0.62, 0.62), xytext=(0.64, 0.36), fontsize=6.5,
+                    color="0.25", arrowprops=dict(arrowstyle="-|>", color="0.4", lw=0.6))
+        ax.annotate("off the diagonal:\nquantum stage", xy=(0.80, 0.765), xytext=(0.80, 0.50), fontsize=6.5,
+                    color="0.25", ha="left", arrowprops=dict(arrowstyle="-|>", color="0.4", lw=0.6))
+        ax.legend(loc="upper left", frameon=False, markerscale=4, fontsize=6.5, handletextpad=0.2)
+        est = figs["estimates"]
+        y = np.arange(len(est))[::-1]
+        ax2.axvspan(-1, 1, color="0.9", zorder=0)
+        ax2.axvline(0, color="0.5", lw=0.6)
+        sty = {"confirmatory": (VERMILION, "D", 5), "sensitivity": (BLUE, "o", 4), "secondary": (ORANGE, "s", 4),
+               "exploratory": (GREY, "^", 4.5)}
+        for yv, (lab, m_, l_, h_, grp) in zip(y, est):
+            col, mk, ms = sty[grp]
+            ax2.errorbar([m_], [yv], xerr=[[m_ - l_], [h_ - m_]], fmt=mk, ms=ms, color=col, ecolor=col, lw=1.2, capsize=0)
+        ax2.set_yticks(y, [t[0] for t in est])
+        ax2.set_xlim(-1.6, 1.6)
+        ax2.text(0, len(est) - 0.45, "equivalence margin $\\pm$1 point", ha="center", fontsize=6.5, color="0.35")
+        ax2.set_ylim(-0.7, len(est) - 0.05)
+        ax2.set_xlabel("mean gap $Q - C^*$ (points; 90% CI over units)")
+    else:
+        empty(ax); empty(ax2)
+    ax.set_title("(a)", loc="left", fontsize=8)
+    ax2.set_title("(b)", loc="left", fontsize=8)
+    mark(ax)
+    fig.tight_layout(w_pad=1.0)
+    fig.savefig(HERE / "figures" / "fig_matched.pdf")
+    plt.close(fig)
+
+    # Fig. 3: (a) omega squared by term as a dot plot with intervals, (b) the H1 difference for three sets of reductions.
+    # Sized for one journal column (89 mm), 7 pt text, horizontal labels.
     plt.rcParams["font.size"] = 7
-    fig, (ax, ax2) = plt.subplots(2, 1, figsize=(3.5, 4.4), gridspec_kw={"height_ratios": [1.7, 1]})
+    fig, (ax, ax2) = plt.subplots(2, 1, figsize=(3.5, 4.3), gridspec_kw={"height_ratios": [1.8, 1]})
     om = figs["omega"] if figs else None
     if om is not None:
-        keep = ["DR", "R", "Enc", "QModel"] + list(om[om.index.str.contains(" x ")].omega2_within.nlargest(4).index)
-        o = om.loc[keep]
-        x = np.arange(len(o))
-        err = None
-        if {"two_stage_low", "two_stage_high"} <= set(o.columns):
-            err = [o.omega2_within - o.two_stage_low, o.two_stage_high - o.omega2_within]
-        x = x[::-1]                                  # horizontal bars: labels read without rotation (artwork check)
-        ax.barh(x, o.omega2_within.clip(lower=0), xerr=err, color=[BLUE] * 4 + [SKY] * (len(o) - 4), ecolor="0.25",
-                capsize=2, lw=0, height=0.7)
-        ax.set_yticks(x, [" \u00d7 ".join(NAMES.get(t, t) for t in k.split(" x ")) for k in o.index])
+        mains = om.loc[["DR", "R", "Enc", "QModel"]].sort_values("omega2_within", ascending=False)
+        inter = om.loc[list(om[om.index.str.contains(" x ")].omega2_within.nlargest(4).index)]
+        o = pd.concat([mains, inter])
+        y = np.r_[np.arange(len(mains)), np.arange(len(inter)) + len(mains) + 0.8][::-1]
+        has = {"two_stage_low", "two_stage_high"} <= set(o.columns)
+        for yv, (k, r) in zip(y, o.iterrows()):
+            col = BLUE if k in ("DR", "R") else GREY
+            ax.plot([0, max(r.omega2_within, 0)], [yv, yv], color=col, lw=0.6, alpha=0.5)
+            if has:
+                ax.plot([r.two_stage_low, r.two_stage_high], [yv, yv], color=col, lw=1.6, solid_capstyle="butt")
+            ax.plot([max(r.omega2_within, 0)], [yv], "o", color=col, ms=4.5)
+        ax.set_yticks(y, [" \u00d7 ".join(NAMES.get(t, t) for t in k.split(" x ")) for k in o.index])
+        ax.axhline(len(inter) - 0.1, color="0.8", lw=0.5)
+        ax.text(ax.get_xlim()[1], len(inter) + len(mains) + 0.2, "main effects", ha="right", va="bottom", fontsize=6.5, color="0.4")
+        ax.text(ax.get_xlim()[1], len(inter) - 0.3, "largest interactions", ha="right", va="top", fontsize=6.5, color="0.4")
+        ax.set_xlim(left=0)
         sets = figs["h1sets"]
         yy = np.arange(len(sets))[::-1]
-        for yv, (lab, est, lo, hi), mk, col in zip(yy, sets, ("o", "s", "D"), (BLUE, ORANGE, GREEN)):
-            ax2.errorbar([est], [yv], xerr=[[est - lo], [hi - est]], fmt=mk, color=col, ecolor=col, ms=4.5, lw=1.2, capsize=2)
+        for yv, (lab, est, lo, hi) in zip(yy, sets):
+            col = BLUE if lo > 0 else GREY
+            ax2.errorbar([est], [yv], xerr=[[est - lo], [hi - est]], fmt="o", color=col, ecolor=col, ms=4.5, lw=1.6)
         ax2.axvline(0, color="0.5", lw=0.6)
         ax2.set_yticks(yy, [t[0] for t in sets])
         ax2.set_ylim(-0.5, len(sets) - 0.5)
     else:
-        empty(ax)
-        empty(ax2)
-        ax.set_xticks([])
-        ax2.set_yticks([])
-    ax.set_xlabel("\u03c9\u00b2 (within dataset and seed)")
+        empty(ax); empty(ax2)
+    ax.set_xlabel("$\\omega^2$ within dataset and seed (95% CI)")
     ax.set_title("(a)", loc="left", fontsize=8)
-    ax2.set_xlabel("difference in \u03c9\u00b2 (reduction \u2212 encoding)")
+    ax2.set_xlabel("$\\omega^2_{\\mathrm{reduction}} - \\omega^2_{\\mathrm{encoding}}$ (95% CI)")
     ax2.set_title("(b)", loc="left", fontsize=8)
     mark(ax)
     fig.tight_layout()
@@ -578,31 +644,47 @@ def write_figures(figs: dict | None, draft: bool):
     plt.rcParams["font.size"] = 8
     plt.close(fig)
 
-    # Fig. 4: accuracy of each reduction relative to the mean of the eight, at each target dimension (descriptive)
-    fig, ax = plt.subplots(figsize=(6.3, 3.3))
+    # Fig. 4: accuracy of each reduction relative to the mean of the eight, at each R (heatmap), and its mean rank.
+    plt.rcParams["font.size"] = 7
+    fig, (ax, ax2) = plt.subplots(1, 2, figsize=(4.6, 2.9), gridspec_kw={"width_ratios": [1.5, 1]}, sharey=True)
     if figs:
-        from scipy import stats
+        from matplotlib.colors import TwoSlopeNorm
         by, drs, Rs = figs["byunit"], figs["dr"], figs["R"]
         by = by - by.mean(axis=1, keepdims=True)                 # within each unit and R: difference from the mean reduction
-        m = by.mean(axis=0)
-        half = stats.t.ppf(0.975, by.shape[0] - 1) * by.std(axis=0, ddof=1) / np.sqrt(by.shape[0])
+        m = 100 * by.mean(axis=0)                                # (dr, R) in points
         order = np.argsort(-m.mean(axis=1))
-        ax.axhline(0, color="0.7", lw=0.6)
-        for k, i in enumerate(order):
-            col, mk, ls = DR_STYLE[drs[i]]
-            xs = np.arange(len(Rs)) + (k - 3.5) * 0.03
-            ax.errorbar(xs, 100 * m[i], yerr=100 * half[i], marker=mk, ms=4.5, lw=1.3, ls=ls, color=col, ecolor=col,
-                        capsize=1.5, elinewidth=0.9, label=NAMES.get(drs[i], drs[i]).replace("the ", ""))
-        ax.set_xticks(np.arange(len(Rs)), [str(r) for r in Rs])
-        ax.legend(fontsize=6.5, frameon=False, loc="center left", bbox_to_anchor=(1.01, 0.5))
+        M = m[order]
+        lim = np.abs(M).max()
+        ax.imshow(M, cmap="PuOr_r", norm=TwoSlopeNorm(0, -lim, lim), aspect="auto")
+        for r_ in range(M.shape[0]):
+            for c_ in range(M.shape[1]):
+                v = M[r_, c_]
+                ax.text(c_, r_, f"{v:+.1f}", ha="center", va="center", fontsize=7,
+                        color="white" if abs(v) > 0.55 * lim else "black")
+        labs = [NAMES.get(drs[i], drs[i]).replace("the ", "") for i in order]
+        ax.set_yticks(range(len(labs)), labs)
+        ax.set_xticks(range(len(Rs)), [f"$R = {r}$" for r in Rs])
+        ax.tick_params(length=0)
+        for sp in ax.spines.values():
+            sp.set_visible(False)
+        ax.set_title("(a) points above the mean reduction", loc="left", fontsize=7.5)
+        if "dr_rank" in figs:
+            rk = figs["dr_rank"]
+            v = [rk.get(drs[i], np.nan) for i in order]
+            col = [BLUE if drs[i] in ("nca", "mutual_info") else GREY for i in order]
+            ax2.hlines(range(len(v)), 1, v, color=col, lw=0.8)
+            ax2.scatter(v, range(len(v)), color=col, s=16, zorder=3)
+            ax2.set_xlim(1, 8)
+            ax2.set_xticks([1, 2, 4, 6, 8])
+            ax2.set_xlabel("mean rank over 26 datasets\n(1 = best)")
+        ax2.set_title("(b) rank", loc="left", fontsize=7.5)
+        ax2.tick_params(axis="y", length=0)
     else:
-        empty(ax)
-        ax.set_xticks([])
-    ax.set_xlabel("target dimension $R$")
-    ax.set_ylabel("difference from the mean of the\neight reductions (points)")
+        empty(ax); empty(ax2)
     mark(ax)
-    fig.tight_layout()
+    fig.tight_layout(w_pad=0.6)
     fig.savefig(HERE / "figures" / "fig_reduction.pdf")
+    plt.rcParams["font.size"] = 8
     plt.close(fig)
 
 
@@ -682,7 +764,14 @@ def main(argv=None):
     p.add_argument("analysis", nargs="?")
     p.add_argument("--draft", action="store_true")
     p.add_argument("--pilot-seed-sd", nargs=2, type=float, metavar=("SD", "UPPER"))
+    p.add_argument("--figs-cache", help="pickle the figure data here (to redraw with --figs-only)")
+    p.add_argument("--figs-only", help="redraw the figures from a pickle written by --figs-cache; nothing else")
     a = p.parse_args(argv)
+    if a.figs_only:
+        import pickle
+        write_figures(pickle.load(open(a.figs_only, "rb")), False)
+        print("figures redrawn")
+        return
     write_datasets_table()
     if not a.campaign:
         write_numbers({}, {}, "no campaign (placeholders)", False)
@@ -697,6 +786,9 @@ def main(argv=None):
     n, out, extra = compute(camp, ana, a.pilot_seed_sd)
     write_numbers(n, out, f"{camp} / {ana}", a.draft)
     write_confirm_table(extra["confirm"], n)
+    if a.figs_cache:
+        import pickle
+        pickle.dump(extra["figs"], open(a.figs_cache, "wb"))
     write_figures(extra["figs"], a.draft)
     write_supplement_tables(ana, extra["figs"])
     used = set(re.findall(r"\\N\{(\w+)\}", "".join(p.read_text() for p in (HERE / "sections").glob("*.tex"))))
