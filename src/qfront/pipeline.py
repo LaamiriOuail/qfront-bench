@@ -295,7 +295,10 @@ def run_task(dataset: str, X: pd.DataFrame, y: np.ndarray, seed: int, dr: str, c
                 with warnings.catch_warnings(record=True) as caught:
                     warnings.simplefilter("always")
                     with tel.step("dr_fit", **rc) as st_fit:
-                        arm = make_arm(dr, R, seed).fit(Ptr, ytr)
+                        arm = make_arm(dr, R, seed)
+                        if hasattr(arm, "dataset"):          # extension arms whose random stream names the dataset
+                            arm.dataset = dataset
+                        arm = arm.fit(Ptr, ytr)
                     with tel.step("dr_transform_scale", **rc) as st_tr:
                         sc = RangeScaler().fit(arm.transform(Ptr))
                         Ztr, Zva, Zte = (sc.transform(arm.transform(P)) for P in (Ptr, Pva, Pte))

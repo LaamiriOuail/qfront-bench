@@ -283,3 +283,47 @@ ARMS = {"pca": PCAArm, "kernel_pca": KernelPCAArm, "fastica": ICAArm, "nca": NCA
 
 def make_arm(name: str, R: int, seed: int):
     return ARMS[name](R, seed)
+
+
+# ---------- extension arms (docs/protocol_extension.md, X1; not part of the core design) ----------
+class NCAPermArm(NCAArm):
+    """NCA fitted on the training labels permuted once (extension protocol X1). Downstream models use the true
+    labels. The permutation stream is _rng(seed, R, dataset, "nca_perm", "labels"); run_task sets `dataset`."""
+    dataset = None
+
+    def __init__(self, R, seed):
+        super().__init__(R, seed)
+        self.R, self.seed = R, seed
+
+    def fit(self, Z, y=None):
+        import zlib
+        if self.dataset is None:
+            raise ValueError("NCAPermArm needs its dataset name for the permutation stream")
+        keys = [self.dataset, "nca_perm", "labels"]
+        rng = np.random.default_rng([self.seed, self.R] + [zlib.crc32(str(k).encode()) for k in keys])
+        self.permutation = rng.permutation(len(y))
+        self.est.fit(Z, np.asarray(y)[self.permutation])
+        return self
+
+
+class PLSArm:
+    """Partial least squares, R components, fitted on the training subsample with y in {0, 1} (extension protocol X1;
+    Wold et al. PLS as implemented in scikit-learn; scale=False because the inputs are already standardised)."""
+    supervised = True
+
+    def __init__(self, R, seed):
+        from sklearn.cross_decomposition import PLSRegression
+        self.est = PLSRegression(n_components=R, scale=False)
+
+    def fit(self, Z, y=None):
+        self.est.fit(Z, np.asarray(y, dtype=float))
+        return self
+
+    def transform(self, Z):
+        return self.est.transform(Z)
+
+    def info(self) -> dict:
+        return {}
+
+
+ARMS.update({"nca_perm": NCAPermArm, "pls": PLSArm})
