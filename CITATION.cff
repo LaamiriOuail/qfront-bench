@@ -21,7 +21,8 @@ authors:
     affiliation: "University of Abdelmalek Essaadi, Tetouan, Morocco"
 repository-code: "https://github.com/LaamiriOuail/qfront-bench"
 license: Apache-2.0
-version: "1.0.0"
+version: "1.1.0"
+date-released: "2026-12-29"
 keywords:
   - quantum machine learning
   - quantum kernels
