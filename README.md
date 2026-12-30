@@ -75,7 +75,9 @@ replication; `qfront-audit ... --cells per_cell_gaps.csv --seeds 301-310` audits
 ## Data and results
 
 The per-cell results of the paper (CC BY 4.0) are deposited on Zenodo,
-[doi:10.5281/zenodo.24970973](https://doi.org/10.5281/zenodo.24970973). Unpack the archive into a
+[doi:10.5281/zenodo.24970973](https://doi.org/10.5281/zenodo.24970973). The extension results, the reference arm and
+the matrix product state scaling (protocol extension, `docs/protocol_extension.md`) are version 2 of that record,
+[doi:10.5281/zenodo.25757163](https://doi.org/10.5281/zenodo.25757163). Unpack the archive into a
 campaign folder and run the analysis commands above; no Slurm is needed. `scripts/make_results_archive.sh` builds it.
 
 ## Layout
